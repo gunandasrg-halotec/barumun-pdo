@@ -23,6 +23,12 @@ class PlantationUnit extends Model
      */
     public const MULTI_MONTHLY_PDO_UNIT_CODES = ['SS-RPL'];
 
+    /**
+     * Unit yang PDO-nya TIDAK ikut ditutup otomatis (pdo:auto-close tanggal 1).
+     * PDO unit ini tetap bisa ditutup manual oleh Manajer Keuangan.
+     */
+    public const AUTO_CLOSE_EXEMPT_UNIT_CODES = ['SS-RPL'];
+
     protected $fillable = [
         'company_id',
         'linked_unit_id',

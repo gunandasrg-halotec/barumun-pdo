@@ -211,6 +211,27 @@ class PdoCloseServiceTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_auto_close_skips_ss_rpl_unit(): void
+    {
+        Carbon::setTestNow($this->runDay());
+
+        $rpl    = \App\Models\PlantationUnit::factory()->create(['code' => 'SS-RPL']);
+        $rplPdo = PdoHeader::factory()->create([
+            'plantation_unit_id' => $rpl->id,
+            'status'             => PdoHeader::STATUS_FINAL,
+            'period_year'        => $this->finalPdo->period_year,
+            'period_month'       => $this->finalPdo->period_month,
+        ]);
+
+        $count = $this->service->closeAutomatic();
+
+        $this->assertEquals(1, $count); // hanya finalPdo, SS-RPL dilewati
+        $this->assertDatabaseHas('pdo_headers', ['id' => $rplPdo->id, 'status' => PdoHeader::STATUS_FINAL]);
+        $this->assertDatabaseHas('pdo_headers', ['id' => $this->finalPdo->id, 'status' => PdoHeader::STATUS_CLOSED]);
+
+        Carbon::setTestNow();
+    }
+
     public function test_auto_close_records_audit_log_with_null_actor(): void
     {
         Carbon::setTestNow($this->runDay());

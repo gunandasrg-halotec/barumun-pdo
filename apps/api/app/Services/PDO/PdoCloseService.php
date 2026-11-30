@@ -6,6 +6,7 @@ use App\Exceptions\PdoNotFinalException;
 use App\Models\AuditLog;
 use App\Models\PdoHeader;
 use App\Models\PettyCashVoucher;
+use App\Models\PlantationUnit;
 use App\Models\Role;
 use App\Models\User;
 use Carbon\Carbon;
@@ -136,9 +137,11 @@ class PdoCloseService
         // Target = periode bulan sebelumnya (mis. dijalankan 1 Agustus → tutup Juli).
         $target = $now->copy()->subMonthNoOverflow();
 
+        // Unit di AUTO_CLOSE_EXEMPT_UNIT_CODES (SS-RPL) dilewati — hanya bisa ditutup manual.
         $pdos = PdoHeader::where('status', PdoHeader::STATUS_FINAL)
             ->where('period_year', $target->year)
             ->where('period_month', $target->month)
+            ->whereHas('plantationUnit', fn ($q) => $q->whereNotIn('code', PlantationUnit::AUTO_CLOSE_EXEMPT_UNIT_CODES))
             ->get();
 
         Log::info("[AutoClose] Target periode {$target->month}/{$target->year}: {$pdos->count()} PDO final ditemukan.");
