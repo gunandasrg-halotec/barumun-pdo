@@ -65,6 +65,43 @@ class PdoServiceTest extends TestCase
         ], $this->kerani);
     }
 
+    public function test_ss_rpl_can_have_multiple_final_pdo_in_same_period(): void
+    {
+        $rpl = PlantationUnit::factory()->create(['company_id' => $this->companyId, 'code' => 'SS-RPL']);
+        $period = ['plantation_unit_id' => $rpl->id, 'period_month' => 6, 'period_year' => 2026];
+
+        $pdo1 = $this->service->createPdo($period, $this->kerani);
+        $pdo1->update(['status' => PdoHeader::STATUS_FINAL]);
+
+        $pdo2 = $this->service->createPdo($period, $this->kerani);
+        $pdo2->update(['status' => PdoHeader::STATUS_FINAL]);
+
+        $this->assertNotEquals($pdo1->pdo_number, $pdo2->pdo_number);
+        $this->assertSame(2, PdoHeader::withoutGlobalScopes()
+            ->where('plantation_unit_id', $rpl->id)
+            ->where('period_month', 6)->where('period_year', 2026)
+            ->where('status', PdoHeader::STATUS_FINAL)
+            ->count());
+    }
+
+    public function test_other_units_still_limited_to_one_pdo_per_period_when_copying(): void
+    {
+        $source = $this->service->createPdo([
+            'plantation_unit_id' => $this->unit->id,
+            'period_month'       => 6,
+            'period_year'        => 2026,
+        ], $this->kerani);
+
+        $this->expectException(\Illuminate\Http\Exceptions\HttpResponseException::class);
+
+        $this->service->createPdoFromExisting([
+            'source_pdo_id'      => $source->id,
+            'plantation_unit_id' => $this->unit->id,
+            'period_month'       => 6,
+            'period_year'        => 2026,
+        ], $this->kerani);
+    }
+
     public function test_can_create_pdo_for_different_periods(): void
     {
         $pdo1 = $this->service->createPdo([

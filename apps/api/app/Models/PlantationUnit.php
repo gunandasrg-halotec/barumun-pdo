@@ -16,6 +16,13 @@ class PlantationUnit extends Model
     public $incrementing = false;
     protected $keyType = 'string';
 
+    /**
+     * Pengecualian BR-PDO-001: unit yang boleh punya lebih dari 1 PDO Bulanan
+     * dalam periode (bulan/tahun) yang sama, dan semuanya boleh berstatus final.
+     * Unit lain tetap dibatasi 1 PDO Bulanan per bulan.
+     */
+    public const MULTI_MONTHLY_PDO_UNIT_CODES = ['SS-RPL'];
+
     protected $fillable = [
         'company_id',
         'linked_unit_id',
@@ -53,5 +60,11 @@ class PlantationUnit extends Model
     public function linkedUnit(): BelongsTo
     {
         return $this->belongsTo(PlantationUnit::class, 'linked_unit_id');
+    }
+
+    /** Lihat MULTI_MONTHLY_PDO_UNIT_CODES. */
+    public function allowsMultipleMonthlyPdo(): bool
+    {
+        return in_array($this->code, self::MULTI_MONTHLY_PDO_UNIT_CODES, true);
     }
 }

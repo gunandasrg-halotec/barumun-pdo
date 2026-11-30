@@ -435,8 +435,8 @@ class WhatsAppNotificationService
             ->get();
 
         foreach ($units as $unit) {
-            $pdo = $this->finalPdoForUnit($companyId, $unit->id, $year, $month);
-            if (! $pdo) {
+            $pdoNumbers = $this->finalPdoNumbersForUnit($companyId, $unit->id, $year, $month);
+            if (! $pdoNumbers) {
                 continue;
             }
 
@@ -455,7 +455,7 @@ class WhatsAppNotificationService
             $this->send($companyId, NotificationTemplate::EVENT_CLOSING_REMINDER_KERANI, $recipients, [
                 'bulan_berjalan' => $this->formatPeriodRaw($month, $year),
                 'unit_kebun'     => $unit->name,
-                'nomor_pdo'      => $pdo->pdo_number,
+                'nomor_pdo'      => $pdoNumbers,
                 'daftar_item'    => $this->formatItemList($items),
                 'total_saldo'    => $this->formatRupiah($total),
             ]);
@@ -485,8 +485,7 @@ class WhatsAppNotificationService
         $hasAnyPdo  = false;
 
         foreach ($units as $unit) {
-            $pdo = $this->finalPdoForUnit($companyId, $unit->id, $year, $month);
-            if (! $pdo) {
+            if (! $this->finalPdoNumbersForUnit($companyId, $unit->id, $year, $month)) {
                 continue;
             }
             $hasAnyPdo = true;
@@ -517,15 +516,22 @@ class WhatsAppNotificationService
         return ['recipients' => $recipients->count(), 'total_saldo' => $grandTotal];
     }
 
-    private function finalPdoForUnit(string $companyId, string $unitId, int $year, int $month): ?PdoHeader
+    /**
+     * Nomor PDO final unit+periode, dipisah koma — SS-RPL bisa punya lebih dari
+     * satu PDO Bulanan final per bulan. Null bila tidak ada PDO final.
+     */
+    private function finalPdoNumbersForUnit(string $companyId, string $unitId, int $year, int $month): ?string
     {
-        return PdoHeader::withoutGlobalScopes()
+        $numbers = PdoHeader::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('plantation_unit_id', $unitId)
             ->where('period_year', $year)
             ->where('period_month', $month)
             ->where('status', PdoHeader::STATUS_FINAL)
-            ->first();
+            ->orderBy('pdo_number')
+            ->pluck('pdo_number');
+
+        return $numbers->isEmpty() ? null : $numbers->implode(', ');
     }
 
     /**

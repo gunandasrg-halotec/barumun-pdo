@@ -328,7 +328,7 @@ class PdoService
 
     /**
      * Buat PDO Bulanan baru + otomatis isi baris dari item rutin.
-     * BR-PDO-001: Satu PDO per unit per bulan/tahun.
+     * BR-PDO-001: Satu PDO per unit per bulan/tahun (kecuali SS-RPL, lihat ensurePeriodAvailable).
      * BR-PDO-002: Template otomatis dari expense_items is_routine=true.
      */
     public function createPdo(array $data, User $actor): PdoHeader
@@ -345,21 +345,9 @@ class PdoService
             ], 403));
         }
 
-        // BR-PDO-001: duplikat (unit, bulan, tahun) → error
-        $exists = PdoHeader::withoutGlobalScopes()
-            ->where('plantation_unit_id', $data['plantation_unit_id'])
-            ->where('period_month', $data['period_month'])
-            ->where('period_year', $data['period_year'])
-            ->exists();
-
-        if ($exists) {
-            abort(response()->json([
-                'success' => false,
-                'error'   => ['code' => 'PDO_ALREADY_EXISTS', 'message' => 'PDO untuk periode dan unit ini sudah ada.'],
-            ], 409));
-        }
-
         return DB::transaction(function () use ($data, $actor, $unit) {
+            $this->ensurePeriodAvailable($unit, (int) $data['period_month'], (int) $data['period_year']);
+
             $pdo = PdoHeader::create([
                 'company_id'         => $actor->company_id,
                 'plantation_unit_id' => $data['plantation_unit_id'],
@@ -388,6 +376,35 @@ class PdoService
     }
 
     /**
+     * BR-PDO-001: satu PDO Bulanan per unit per bulan/tahun, kecuali unit di
+     * PlantationUnit::MULTI_MONTHLY_PDO_UNIT_CODES (SS-RPL) yang boleh lebih
+     * dari satu. Harus dipanggil di dalam transaksi: baris unit di-lock supaya
+     * dua request bersamaan tidak sama-sama lolos cek (UNIQUE constraint DB
+     * sudah dilepas demi pengecualian ini).
+     */
+    private function ensurePeriodAvailable(PlantationUnit $unit, int $month, int $year): void
+    {
+        PlantationUnit::whereKey($unit->id)->lockForUpdate()->first();
+
+        if ($unit->allowsMultipleMonthlyPdo()) {
+            return;
+        }
+
+        $exists = PdoHeader::withoutGlobalScopes()
+            ->where('plantation_unit_id', $unit->id)
+            ->where('period_month', $month)
+            ->where('period_year', $year)
+            ->exists();
+
+        if ($exists) {
+            abort(response()->json([
+                'success' => false,
+                'error'   => ['code' => 'PDO_ALREADY_EXISTS', 'message' => 'PDO untuk periode dan unit ini sudah ada.'],
+            ], 409));
+        }
+    }
+
+    /**
      * Buat PDO Bulanan baru dengan menyalin item dari PDO yang sudah ada.
      * Item dengan expense_item yang sudah dihapus (soft-delete) dilewati.
      * Item Auto External selalu mulai dengan amount=0 (needs_pull=true).
@@ -400,21 +417,9 @@ class PdoService
 
         $unit = PlantationUnit::findOrFail($data['plantation_unit_id']);
 
-        // BR-PDO-001: duplikat (unit, bulan, tahun) → error
-        $exists = PdoHeader::withoutGlobalScopes()
-            ->where('plantation_unit_id', $data['plantation_unit_id'])
-            ->where('period_month', $data['period_month'])
-            ->where('period_year', $data['period_year'])
-            ->exists();
-
-        if ($exists) {
-            abort(response()->json([
-                'success' => false,
-                'error'   => ['code' => 'PDO_ALREADY_EXISTS', 'message' => 'PDO untuk periode dan unit ini sudah ada.'],
-            ], 409));
-        }
-
         return DB::transaction(function () use ($data, $actor, $unit, $sourcePdo) {
+            $this->ensurePeriodAvailable($unit, (int) $data['period_month'], (int) $data['period_year']);
+
             $pdo = PdoHeader::create([
                 'company_id'         => $actor->company_id,
                 'plantation_unit_id' => $data['plantation_unit_id'],

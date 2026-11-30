@@ -128,8 +128,12 @@ export function PdoFormPage() {
     enabled: !isEdit && !!watchedUnitId,
   })
 
+  // SS-RPL boleh punya >1 PDO Bulanan per bulan (lihat backend
+  // PlantationUnit::MULTI_MONTHLY_PDO_UNIT_CODES), jadi bulan tidak dimajukan otomatis.
+  const watchedUnitAllowsMultiple = allUnits?.find((u) => u.id === watchedUnitId)?.code === 'SS-RPL'
+
   useEffect(() => {
-    if (isEdit || !latestFinalPdo) return
+    if (isEdit || !latestFinalPdo || watchedUnitAllowsMultiple) return
     let nextMonth = latestFinalPdo.period_month + 1
     let nextYear  = latestFinalPdo.period_year
     if (nextMonth > 12) {
@@ -138,7 +142,7 @@ export function PdoFormPage() {
     }
     setValue('period_month', nextMonth)
     setValue('period_year', nextYear)
-  }, [latestFinalPdo, isEdit, setValue])
+  }, [latestFinalPdo, isEdit, setValue, watchedUnitAllowsMultiple])
 
   const detailValues = watch('details')
 
