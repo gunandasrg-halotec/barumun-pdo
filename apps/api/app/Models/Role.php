@@ -31,6 +31,9 @@ class Role extends Model
     const DIREKTUR_KEUANGAN   = 'DIREKTUR_KEUANGAN';
     const STAFF_PURCHASING    = 'STAFF_PURCHASING';
 
+    // Akun server MCP: hanya baca, lintas unit (PDO-ROL-02).
+    const INTEGRASI_RKAP      = 'INTEGRASI_RKAP';
+
     // Role yang approval PDO
     const APPROVER_ROLES = [
         self::ASISTEN_KEBUN,

@@ -26,7 +26,8 @@ class PlantationUnitController extends Controller
 
         return response()->json([
             'success' => true,
-            'data'    => $query->get(['id', 'code', 'name', 'payroll_estate_external_id', 'account_code_kas_kebun']),
+            // PDO-MCP-K-01: `is_active` wajib ikut; tool list_units MCP menolak unit tanpa field ini.
+            'data'    => $query->get(['id', 'code', 'name', 'is_active', 'payroll_estate_external_id', 'account_code_kas_kebun']),
         ]);
     }
 

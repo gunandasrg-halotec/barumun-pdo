@@ -6,6 +6,7 @@ use App\Http\Controllers\MasterData\ExpenseCategoryController;
 use App\Http\Controllers\MasterData\ExpenseItemController;
 use App\Http\Controllers\MasterData\ExpenseSubcategoryController;
 use App\Http\Controllers\MasterData\PayrollCostComponentOptionsController;
+use App\Http\Controllers\Integration\IntegrationController;
 use App\Http\Controllers\MasterData\PlantationUnitController;
 use App\Http\Controllers\MasterData\VehicleController;
 use App\Http\Controllers\VehicleTripLogController;
@@ -53,6 +54,13 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access'])->group(f
     Route::apiResource('users', UserController::class);
     Route::get('roles', [UserController::class, 'roles']);
     Route::get('plantation-units', [PlantationUnitController::class, 'index']);
+
+    // ── Integrasi RKAP (PDO-API-02..04, hanya baca) ───
+    Route::prefix('integration')->group(function () {
+        Route::get('estates', [IntegrationController::class, 'estates']);
+        Route::get('subcategories', [IntegrationController::class, 'subcategories']);
+        Route::get('roles', [IntegrationController::class, 'roles']);
+    });
     Route::put('plantation-units/{plantation_unit}', [PlantationUnitController::class, 'updatePayrollEstateMapping']);
 
     // ── Master Data — Kategori ────────────────────────

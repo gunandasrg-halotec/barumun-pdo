@@ -50,6 +50,11 @@ class RoleSeeder extends Seeder
                 'code'        => 'STAFF_PURCHASING',
                 'description' => 'Catat realisasi dengan sumber dana Rekening Utama Perusahaan saja. HO.',
             ],
+            [
+                'name'        => 'Integrasi RKAP',
+                'code'        => 'INTEGRASI_RKAP',
+                'description' => 'Akun server MCP. Hanya baca, lintas unit, untuk endpoint /v1/integration/*.',
+            ],
         ];
 
         foreach ($roles as $role) {
