@@ -17,13 +17,14 @@
 
 **File yang sudah ada di repo:**
 ```
-.github/workflows/deploy.yml          ← CI/CD GitHub Actions
+.github/workflows/ci.yml              ← CI: PHPUnit 8.4 + PostgreSQL, uji web, build gambar
+.github/workflows/deploy.yml          ← CD: rilis otomatis setelah CI lulus di main
+.github/workflows/rollback.yml        ← Pengembalian rilis (manual)
 README.md
 docker-compose.yml                    ← PostgreSQL 15, Redis 7, Mailpit
 apps/api/
   Dockerfile.dev
   .env.example
-  .env.ci
   bootstrap/app.php                   ← Middleware alias + JSON exception handlers
   routes/api.php                      ← 76 endpoint sesuai API Spec v1.0
   app/Models/
