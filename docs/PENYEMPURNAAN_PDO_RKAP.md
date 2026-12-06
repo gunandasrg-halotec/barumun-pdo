@@ -17,8 +17,8 @@ awal; bila keduanya berbeda, dokumen ini yang berlaku.
 | PDO-ROL-01 | Peran `DIREKTUR_OPERASIONAL` | Selesai |
 | PDO-ROL-02 | Peran `INTEGRASI_RKAP`, baca-saja lintas unit | Selesai |
 | PDO-ROL-03 | Akun `mcp-pdo` pindah dari `ADMIN` | Langkah operasional, lihat §4 |
-| PDO-KBN-01/02 | Tabel `estates`, `plantation_units.estate_id` | Selesai |
-| PDO-KBN-03 | `estates.shared_unit_access` | Kolom & perilakunya selesai; keputusan menyalakan untuk Binanga menunggu pemilik produk (IS-PDO-01) |
+| PDO-KBN-01/02 | Tabel `estates`, `plantation_units.estate_id` | Selesai — seed K-38: KP {KP, KP-TERNAK}, BN {BN}, JM {JM}, SS {SS, SS-RPL}, HO {HO} |
+| PDO-KBN-03 | `estates.shared_unit_access` | Selesai, default mati. Sejak K-38 tidak lagi menyangkut BN↔JM (kebun berbeda); hanya relevan bagi kebun ber-unit jamak (KP, SS) |
 | PDO-MST-01..10 | Perapian master biaya | Perintah selesai; isi rencananya baru sebagian (§3) |
 | PDO-API-01..08 | Endpoint integrasi | Selesai |
 | PDO-MCP-01..05 | Tool MCP | Di repo `mcp-pdo`, di luar repo ini |
@@ -148,9 +148,14 @@ tidak sempat diperiksa.
 
 ## 7. Yang masih terbuka
 
+**Sudah diputuskan — K-38 (6 Desember 2026):** kebun = **lokasi fisik yang memiliki anggaran sendiri**.
+Janji Matogu kebun tersendiri (bukan lokasi kedua Binanga), `KP-TERNAK` unit usaha ternak di dalam Kebun
+Kota Pinang, dan harga TBS maupun harga satuan BN dan JM boleh berbeda. Keputusan ini menutup isu X-04 dan
+IS-PDO-01; seed `estates` di migrasi `2026_12_06_000002` sudah mengikutinya, dan dokumen RKAP
+(PRD, SRS RKAP, SRS Penyempurnaan PDO, SRS Tool MCP PDO, mockup) sudah disesuaikan.
+
 | Kode | Isu |
 | :--- | :--- |
-| IS-PDO-01 | Menyalakan `shared_unit_access` untuk Binanga. Kolom dan perilakunya siap; keputusan ada di pemilik produk. Terkait isu X-04: apakah BN dan JM memang satu kebun. Pengelompokannya kini data, jadi keputusan apa pun cukup lewat layar admin Kebun. |
 | IS-PDO-02 | Nama/kode akhir sub-kategori baru dan penggabungan nama ganda — menunggu tinjauan `--dry-run`. |
 | IS-PDO-03 | Blokir langsung untuk sub-kategori tanpa pagu; diredam dengan `only_unit_codes`. |
 | — | `plantation_units.estate_id` masih nullable walau SRS menyebutnya wajib setelah seed, supaya unit baru tidak menggagalkan migrasi. Dapat dijadikan `NOT NULL` setelah semua unit dipetakan. |

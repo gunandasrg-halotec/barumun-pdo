@@ -7,31 +7,37 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
- * PDO-KBN-01..03 — kebun sebagai pengelompok unit (K-14).
+ * PDO-KBN-01..03 — kebun sebagai pengelompok unit (K-14, K-38).
+ *
+ * Kebun = lokasi fisik yang memiliki anggaran sendiri (K-38). Kesamaan pengelola
+ * tidak membentuk kebun, sehingga Janji Matogu adalah kebun tersendiri dan bukan
+ * lokasi kedua Binanga.
  *
  * `estate_id` adalah dimensi pelaporan dan pengelompokan saja. Aturan akses tetap
  * dipegang `plantation_units.linked_unit_id` dan EnsureUnitAccess (PDO-KBN-02);
  * tidak ada perilaku akses yang berubah oleh migrasi ini.
  *
- * `shared_unit_access` (PDO-KBN-03) disiapkan tetapi default `false`, sehingga
- * keputusan menyalakannya untuk Binanga cukup lewat setelan, bukan rilis baru
- * (isu terbuka IS-PDO-01).
+ * `shared_unit_access` (PDO-KBN-03) disiapkan tetapi default `false`. Sejak K-38
+ * pengaturan ini tidak lagi menyangkut BN↔JM (dua kebun berbeda); yang tersisa
+ * sebagai kebun ber-unit jamak adalah Kota Pinang dan Sosa.
  */
 return new class extends Migration
 {
     /**
-     * Seed kebun sesuai SRS Penyempurnaan PDO §3. Pemetaan unit dibuat eksplisit,
-     * bukan diturunkan dari `linked_unit_id`: BN dan JM dikelola orang yang sama
-     * tanpa saling menunjuk, sedangkan KP-TERNAK dan SS-RPL adalah unit satelit
-     * yang ditunjuk induknya — dua bentuk yang tidak bisa dibedakan satu aturan.
+     * Seed kebun sesuai SRS Penyempurnaan PDO §3 (K-38). Pemetaan unit dibuat
+     * eksplisit karena kebun ditentukan oleh lokasi fisik, bukan oleh
+     * `linked_unit_id`: KP-TERNAK adalah unit usaha ternak di lokasi Kota Pinang
+     * dan SS-RPL proyek tanam ulang di lokasi Sosa, sedangkan BN dan JM adalah
+     * dua lokasi yang masing-masing beranggaran sendiri.
      *
      * @var array<string,array{name:string,units:array<int,string>}>
      */
     private const SEED = [
-        'KP'  => ['name' => 'Kota Pinang', 'units' => ['KP', 'KP-TERNAK']],
-        'BNG' => ['name' => 'Binanga',     'units' => ['BN', 'JM']],
-        'SS'  => ['name' => 'Sosa',        'units' => ['SS', 'SS-RPL']],
-        'HO'  => ['name' => 'Head Office', 'units' => ['HO']],
+        'KP' => ['name' => 'Kota Pinang',  'units' => ['KP', 'KP-TERNAK']],
+        'BN' => ['name' => 'Binanga',      'units' => ['BN']],
+        'JM' => ['name' => 'Janji Matogu', 'units' => ['JM']],
+        'SS' => ['name' => 'Sosa',         'units' => ['SS', 'SS-RPL']],
+        'HO' => ['name' => 'Head Office',  'units' => ['HO']],
     ];
 
     public function up(): void

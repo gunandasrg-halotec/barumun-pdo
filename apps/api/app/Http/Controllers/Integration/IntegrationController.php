@@ -32,15 +32,15 @@ class IntegrationController extends Controller
     /**
      * GET /v1/integration/estates — PDO-API-02.
      *
-     * Kebun kini dibaca dari tabel `estates` (PDO-KBN-01), bukan lagi diturunkan
-     * dari `linked_unit_id`: dua bentuk hubungan yang berbeda — unit satelit yang
-     * ditunjuk induknya (KP → KP-TERNAK, SS → SS-RPL) dan unit sekebun yang tidak
-     * saling menunjuk (BN, JM) — tidak dapat dibedakan oleh satu aturan turunan.
+     * Kebun kini dibaca dari tabel `estates` (PDO-KBN-01), bukan diturunkan dari
+     * `linked_unit_id`. Kebun = lokasi fisik yang memiliki anggaran sendiri (K-38),
+     * dan lokasi bukan sesuatu yang bisa disimpulkan dari kolom relasi: KP-TERNAK
+     * dan SS-RPL ditunjuk induknya, sedangkan BN dan JM tidak menunjuk siapa pun
+     * justru karena keduanya kebun yang berbeda.
      *
-     * Dengan tabelnya, pengelompokan BN dan JM di bawah Binanga menjadi data, bukan
-     * kode: bila pemilik produk memutuskan keduanya kebun terpisah (isu X-04 di
-     * repositori dokumen RKAP, IS-PDO-01), cukup barisnya yang diubah. Pengelompokan
-     * ini tidak mengubah hak akses siapa pun selama `shared_unit_access` mati.
+     * Karena pengelompokannya data, perubahan keputusan cukup mengubah barisnya —
+     * itulah yang terjadi pada K-38 (menutup X-04 dan IS-PDO-01). Pengelompokan ini
+     * tidak mengubah hak akses siapa pun selama `shared_unit_access` mati.
      */
     public function estates(Request $request): JsonResponse
     {

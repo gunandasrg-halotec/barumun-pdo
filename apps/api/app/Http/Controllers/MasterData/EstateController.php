@@ -134,7 +134,8 @@ class EstateController extends Controller
             'name'               => [$wajib, 'string', 'max:255'],
             'is_active'          => ['sometimes', 'boolean'],
             // PDO-KBN-03: menyalakan ini memperluas akses KERANI/ASISTEN ke seluruh
-            // unit sekebun. Keputusannya milik pemilik produk (IS-PDO-01).
+            // unit sekebun. Sejak K-38 hanya relevan bagi kebun ber-unit jamak
+            // (Kota Pinang, Sosa); default mati.
             'shared_unit_access' => ['sometimes', 'boolean'],
         ];
     }

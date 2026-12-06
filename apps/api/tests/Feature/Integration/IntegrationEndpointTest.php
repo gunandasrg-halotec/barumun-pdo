@@ -27,7 +27,8 @@ class IntegrationEndpointTest extends TestCase
 
         $peran = Role::factory()->create(['code' => Role::INTEGRASI_RKAP]);
 
-        $this->kebun = Estate::factory()->create(['code' => 'BNG', 'name' => 'Binanga']);
+        // K-38: kebun = lokasi fisik beranggaran sendiri; Binanga beranggotakan unit BN saja.
+        $this->kebun = Estate::factory()->create(['code' => 'BN', 'name' => 'Binanga']);
         $this->unit  = PlantationUnit::factory()->create([
             'code'       => 'BN',
             'company_id' => $this->kebun->company_id,
@@ -48,7 +49,7 @@ class IntegrationEndpointTest extends TestCase
         $this->getJson('/api/v1/integration/estates')
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.kebun.0.code', 'BNG')
+            ->assertJsonPath('data.kebun.0.code', 'BN')
             ->assertJsonPath('data.kebun.0.units.0.code', 'BN');
     }
 
@@ -143,7 +144,7 @@ class IntegrationEndpointTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.role_code', Role::KERANI)
             ->assertJsonPath('data.unit_codes', ['BN'])
-            ->assertJsonPath('data.estate_codes', ['BNG'])
+            ->assertJsonPath('data.estate_codes', ['BN'])
             ->assertJsonPath('data.all_units', false);
     }
 
