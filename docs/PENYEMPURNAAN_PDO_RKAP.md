@@ -154,6 +154,14 @@ Kota Pinang, dan harga TBS maupun harga satuan BN dan JM boleh berbeda. Keputusa
 IS-PDO-01; seed `estates` di migrasi `2026_12_06_000002` sudah mengikutinya, dan dokumen RKAP
 (PRD, SRS RKAP, SRS Penyempurnaan PDO, SRS Tool MCP PDO, mockup) sudah disesuaikan.
 
+**Sudah diputuskan — sub-kategori tanpa pagu tetap diblokir (6 Desember 2026).** FR-PDO-05 dan
+`PdoBudgetCheckService` tidak berubah: status `di_luar_rkap` menolak pengajuan, tanpa jalur justifikasi. Jalan
+keluarnya disediakan di sisi RKAP — layar **Pemetaan Sub-kategori PDO** (FR-PDO-06, K-39) tempat Manajer Keuangan
+menyambungkan sub-kategori PDO ke baris anggaran pada versi *Berlaku* tanpa revisi. Alur yang diharapkan: kerani
+melihat galat `ERR-PGU-01`, Manajer Keuangan (bila perlu membuat item PDO baru lebih dulu) membuka layar itu dan
+menyambungkan sub-kategorinya, lalu pengajuan diulang. `only_unit_codes` tetap disarankan untuk uji coba satu
+bulan di satu unit sebelum dinyalakan untuk semua. IS-PDO-03 ditutup.
+
 **Sudah diputuskan — `plantation_units.estate_id` wajib (6 Desember 2026).** Kolom dibuat nullable di
 dalam migrasi hanya agar seed dapat mengisinya, lalu dikunci `NOT NULL`. Unit yang tidak ada di seed
 diikutkan ke kebun induknya lewat `linked_unit_id`; bila tetap tidak ketemu, migrasi membuatkan kebun atas
@@ -164,4 +172,3 @@ Kebun (PDO-KBN-01), dan `estate_id` hanya dapat dipindah, tidak dikosongkan.
 | Kode | Isu |
 | :--- | :--- |
 | IS-PDO-02 | Nama/kode akhir sub-kategori baru dan penggabungan nama ganda — menunggu tinjauan `--dry-run`. |
-| IS-PDO-03 | Blokir langsung untuk sub-kategori tanpa pagu; diredam dengan `only_unit_codes`. |
