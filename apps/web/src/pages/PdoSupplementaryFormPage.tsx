@@ -13,6 +13,7 @@ import { fmt } from '@/lib/format'
 import { RkapBudgetPanel } from '@/components/pdo/RkapBudgetPanel'
 import {
   blokirPengajuan,
+  pesanBlokir,
   butuhJustifikasi,
   MIN_JUSTIFIKASI,
   type BudgetCheck,
@@ -507,11 +508,10 @@ export function PdoSupplementaryFormPage() {
             loading={submit.isPending}
             disabled={budgetBlocksSubmit}
             title={
-              budgetBlockers.length > 0
-                ? 'Ada sub-kategori yang melampaui anggaran setahun RKAP.'
-                : budgetUnjustified.length > 0
+              pesanBlokir(budgetBlockers)
+                ?? (budgetUnjustified.length > 0
                   ? 'Justifikasi pelampauan anggaran RKAP belum lengkap.'
-                  : undefined
+                  : undefined)
             }
             onClick={handleSubmit((d) => submit.mutate(d))}
           >

@@ -139,7 +139,7 @@ tidak sempat diperiksa.
 
 | Kode | HTTP | Arti |
 | :--- | :--- | :--- |
-| ERR-PGU-01 | 422 | Sub-kategori melampaui anggaran setahun RKAP, atau tidak punya pagu sama sekali |
+| ERR-PGU-01 | 422 | Sub-kategori melampaui anggaran setahun RKAP, atau belum punya anggaran sama sekali. Pesannya dibedakan: `di_luar_rkap` → hubungi Manajer Keuangan (K-39); `melampaui_tahun` → revisi RKAP |
 | ERR-PGU-02 | 422 | Justifikasi (min. 10 karakter) wajib untuk pelampauan anggaran s.d. bulan |
 | ERR-INT-01 | 403 | Peran baca-saja mencoba permintaan tulis |
 | ERR-MST-01 | — | `pdo:rapikan-master` berhenti karena item dipakai PDO draf |

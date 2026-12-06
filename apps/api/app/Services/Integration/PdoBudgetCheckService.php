@@ -206,20 +206,34 @@ class PdoBudgetCheckService
             return [];
         }
 
-        $diblokir = array_values(array_filter(
+        // Dua sebab yang sama-sama memblokir, tetapi jalan keluarnya berbeda, jadi
+        // pesannya dibedakan: yang belum punya anggaran cukup disambungkan Manajer
+        // Keuangan lewat layar Pemetaan Sub-kategori PDO di RKAP (K-39, FR-PDO-06),
+        // sedangkan yang melampaui anggaran setahun memang menuntut revisi RKAP.
+        $saring = fn (string $status): array => array_values(array_filter(
             $pemeriksaan,
-            fn (array $p): bool => in_array($p['status'], [
-                PdoBudgetCheck::STATUS_MELAMPAUI_TAHUN,
-                PdoBudgetCheck::STATUS_DI_LUAR_RKAP,
-            ], true),
+            fn (array $p): bool => $p['status'] === $status,
         ));
 
-        if ($diblokir !== []) {
+        $diLuarRkap = $saring(PdoBudgetCheck::STATUS_DI_LUAR_RKAP);
+        $melampauiTahun = $saring(PdoBudgetCheck::STATUS_MELAMPAUI_TAHUN);
+
+        if ($diLuarRkap !== []) {
+            $this->tolak(
+                'ERR-PGU-01',
+                'Sub-kategori berikut belum memiliki anggaran RKAP untuk unit ini, sehingga belum dapat diajukan: '
+                    . $this->daftarNama($diLuarRkap)
+                    . '. Hubungi Manajer Keuangan untuk menyambungkannya ke anggaran RKAP, lalu ajukan ulang.',
+                [...$diLuarRkap, ...$melampauiTahun],
+            );
+        }
+
+        if ($melampauiTahun !== []) {
             $this->tolak(
                 'ERR-PGU-01',
                 'Sub-kategori berikut melampaui anggaran setahun RKAP sehingga belum dapat diajukan: '
-                    . $this->daftarNama($diblokir) . '. Ajukan revisi RKAP terlebih dahulu.',
-                $diblokir,
+                    . $this->daftarNama($melampauiTahun) . '. Ajukan revisi RKAP terlebih dahulu.',
+                $melampauiTahun,
             );
         }
 

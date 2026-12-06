@@ -35,7 +35,7 @@ const STATUS_META: Record<
   aman:            { label: 'Aman',                    variant: 'ok',    Icon: CheckCircle2 },
   melampaui_bulan: { label: 'Melampaui bulan ini',     variant: 'warnb', Icon: AlertTriangle },
   melampaui_tahun: { label: 'Melampaui anggaran tahun', variant: 'over',  Icon: XCircle },
-  di_luar_rkap:    { label: 'Tidak ada di RKAP',        variant: 'over',  Icon: XCircle },
+  di_luar_rkap:    { label: 'Belum ada anggaran RKAP',  variant: 'over',  Icon: XCircle },
   tidak_tersedia:  { label: 'RKAP tidak tersedia',      variant: 'draft', Icon: HelpCircle },
 }
 
@@ -159,6 +159,13 @@ export function RkapBudgetPanel({
                             <p className="field-error mt-1">Justifikasi wajib diisi sebelum PDO dapat diajukan.</p>
                           )}
                         </div>
+                      )}
+
+                      {c.status === 'di_luar_rkap' && (
+                        <p className="field-error mt-1">
+                          Belum tersambung ke anggaran RKAP. Hubungi Manajer Keuangan untuk
+                          menyambungkannya, lalu ajukan ulang.
+                        </p>
                       )}
 
                       {c.justification && mode === 'approval' && (

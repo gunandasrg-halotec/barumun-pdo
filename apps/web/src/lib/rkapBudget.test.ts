@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { blokirPengajuan, butuhJustifikasi, MIN_JUSTIFIKASI, type BudgetCheck } from './rkapBudget'
+import { blokirPengajuan, butuhJustifikasi, MIN_JUSTIFIKASI, pesanBlokir, type BudgetCheck } from './rkapBudget'
 
 const check = (status: BudgetCheck['status']): BudgetCheck => ({
   subcategory_id: status,
@@ -26,6 +26,15 @@ describe('aturan pagu RKAP di layar', () => {
 
   it('memblokir pengajuan hanya untuk pelampauan tahun dan sub-kategori di luar RKAP', () => {
     expect(blokirPengajuan(semua).map((c) => c.status)).toEqual(['melampaui_tahun', 'di_luar_rkap'])
+  })
+
+  // K-39: kerani harus tahu harus menghubungi siapa, bukan hanya bahwa dia terhalang.
+  it('menyuruh menghubungi Manajer Keuangan bila sub-kategori belum punya anggaran', () => {
+    expect(pesanBlokir([check('di_luar_rkap')])).toMatch(/Hubungi Manajer Keuangan/)
+    expect(pesanBlokir([check('melampaui_tahun')])).toMatch(/revisi RKAP/)
+    // Bila keduanya ada, yang bisa diselesaikan tanpa revisi disebut lebih dulu.
+    expect(pesanBlokir([check('melampaui_tahun'), check('di_luar_rkap')])).toMatch(/Hubungi Manajer Keuangan/)
+    expect(pesanBlokir([])).toBeUndefined()
   })
 
   it('tidak memblokir saat RKAP tidak tersedia — pengajuan diteruskan dengan penanda (NFR-06)', () => {
