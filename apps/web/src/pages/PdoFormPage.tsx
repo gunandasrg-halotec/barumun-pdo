@@ -11,6 +11,13 @@ import { useAuthStore } from '@/store/auth.store'
 import { ExternalCostPullPanel } from '@/components/pdo/ExternalCostPullPanel'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { AttachmentSection } from '@/components/pdo/DetailAttachmentPanel'
+import { RkapBudgetPanel } from '@/components/pdo/RkapBudgetPanel'
+import {
+  blokirPengajuan,
+  butuhJustifikasi,
+  MIN_JUSTIFIKASI,
+  type BudgetCheck,
+} from '@/lib/rkapBudget'
 import { useItems, useSubcategories, useCategories } from '@/hooks/useMasterData'
 import { useBulkPullExternalCost, usePdo, usePullExternalCost } from '@/hooks/usePdo'
 import { fmt } from '@/lib/format'
@@ -158,6 +165,36 @@ export function PdoFormPage() {
 
   const totalAmount = detailValues?.reduce((sum, d) => sum + signedAmount(d), 0) ?? 0
 
+  // ── PDO-PGU-06: pengecekan pagu RKAP ──────────────────────────────────
+  // Kunci penyegaran hanya memuat item dan nominalnya: perubahan deskripsi atau
+  // catatan tidak mengubah serapan anggaran, jadi tidak perlu memanggil RKAP.
+  const budgetRefreshKey = (detailValues ?? [])
+    .map((d) => `${d.expense_item_id}:${d.amount}`)
+    .join('|')
+
+  const [budgetChecks, setBudgetChecks] = useState<BudgetCheck[]>([])
+  const [budgetEnabled, setBudgetEnabled] = useState(false)
+  const [justifications, setJustifications] = useState<Record<string, string>>({})
+
+  const handleChecksChange = useCallback((checks: BudgetCheck[], enabled: boolean) => {
+    setBudgetChecks(checks)
+    setBudgetEnabled(enabled)
+  }, [])
+
+  const handleJustificationChange = useCallback((subcategoryId: string, value: string) => {
+    setJustifications((prev) => ({ ...prev, [subcategoryId]: value }))
+  }, [])
+
+  const budgetBlockers  = budgetEnabled ? blokirPengajuan(budgetChecks) : []
+  const budgetUnjustified = budgetEnabled
+    ? butuhJustifikasi(budgetChecks).filter(
+        (c) => (justifications[c.subcategory_id] ?? '').trim().length < MIN_JUSTIFIKASI,
+      )
+    : []
+  // Tombol Ajukan dimatikan di muka agar kerani tidak menunggu panggilan server
+  // hanya untuk ditolak ERR-PGU-01/02; servernya tetap memeriksa ulang.
+  const budgetBlocksSubmit = budgetBlockers.length > 0 || budgetUnjustified.length > 0
+
   const resolveRowSelection = (itemId: string): RowSelection => {
     const item = items?.find((i) => i.id === itemId)
     const sub  = subcategories?.find((s) => s.id === item?.subcategory_id)
@@ -304,6 +341,7 @@ export function PdoFormPage() {
       const header = (res.data as ApiResponse<PdoHeader>).data
       await api.post(`/pdo/${header.id}/submit`, {
         submission_date: new Date().toISOString().split('T')[0],
+        budget_justifications: justifications,
       })
       return header
     },
@@ -990,6 +1028,21 @@ export function PdoFormPage() {
           </div>
         )}
 
+        {/* PDO-PGU-06: panel anggaran RKAP. Hanya pada PDO yang sudah tersimpan —
+            pratinjau membaca baris dokumen dari server, jadi PDO baru belum punya
+            apa pun untuk diperiksa. */}
+        {isEdit && id && (
+          <RkapBudgetPanel
+            documentType="pdo"
+            documentId={id}
+            mode="form"
+            refreshKey={budgetRefreshKey}
+            justifications={justifications}
+            onJustificationChange={handleJustificationChange}
+            onChecksChange={handleChecksChange}
+          />
+        )}
+
         {/* Actions */}
         <div className="flex gap-2">
           <Button type="submit" loading={save.isPending}>Simpan Draft</Button>
@@ -998,6 +1051,14 @@ export function PdoFormPage() {
               type="button"
               variant="secondary"
               loading={submit.isPending}
+              disabled={budgetBlocksSubmit}
+              title={
+                budgetBlockers.length > 0
+                  ? 'Ada sub-kategori yang melampaui anggaran setahun RKAP.'
+                  : budgetUnjustified.length > 0
+                    ? 'Justifikasi pelampauan anggaran RKAP belum lengkap.'
+                    : undefined
+              }
               onClick={handleSubmit(
                 (d) => submit.mutate(d),
                 () => toast('Harap lengkapi semua field yang wajib diisi pada item biaya', 'error')
