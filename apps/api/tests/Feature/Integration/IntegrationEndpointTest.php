@@ -25,7 +25,10 @@ class IntegrationEndpointTest extends TestCase
     {
         parent::setUp();
 
-        $peran = Role::factory()->create(['code' => Role::INTEGRASI_RKAP]);
+        // Peran INTEGRASI_RKAP sudah disisipkan migrasi
+        // 2026_12_06_000001_add_rkap_integration_roles, dan `roles.code` unik.
+        // Membuatnya lagi lewat factory melanggar batasan itu, jadi ambil yang ada.
+        $peran = Role::where('code', Role::INTEGRASI_RKAP)->firstOrFail();
 
         // K-38: kebun = lokasi fisik beranggaran sendiri; Binanga beranggotakan unit BN saja.
         $this->kebun = Estate::factory()->create(['code' => 'BN', 'name' => 'Binanga']);

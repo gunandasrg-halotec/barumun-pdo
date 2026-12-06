@@ -262,6 +262,11 @@ class RkapBudgetCheckTest extends TestCase
         $this->ajukan($pdo)->assertOk();
 
         // Dikembalikan untuk revisi, lalu diajukan lagi.
+        // refresh() wajib: pengajuan pertama mengubah status lewat HTTP, sedangkan
+        // $pdo di memori masih memegang nilai lama 'draft'. Tanpa refresh, update()
+        // menganggap atribut tidak kotor dan tidak menulis apa pun, sehingga baris
+        // di basis data tetap 'submitted' dan pengajuan kedua ditolak 409.
+        $pdo->refresh();
         $pdo->update(['status' => PdoHeader::STATUS_DRAFT]);
         $this->ajukan($pdo)->assertOk();
 

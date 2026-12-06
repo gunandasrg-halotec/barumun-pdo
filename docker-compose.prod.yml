@@ -10,6 +10,13 @@ services:
 
   # ── Backend (Laravel — PHP-FPM + Nginx + Supervisor) ─────────────────────────
   api:
+    # Gambar dibangun di GitHub Actions dan dikirim ke server lewat
+    # `docker save` → `docker load` (lihat .github/workflows/deploy.yml).
+    # Server bersama ini hanya punya sisa RAM ±0,9 GB; membangun gambar PHP di
+    # sini berisiko kehabisan memori saat produksi sedang melayani pengguna.
+    # `build:` tetap ada sebagai jalan manual/darurat, dan hanya dipakai bila
+    # gambar dengan tag yang diminta belum ada di server.
+    image: barumun-pdo-api:${PDO_TAG:-latest}
     build:
       context: .
       dockerfile: apps/api/Dockerfile.prod
@@ -31,6 +38,8 @@ services:
 
   # ── Frontend (React — static via Nginx) ───────────────────────────────────────
   web:
+    # Lihat catatan pada service `api` soal build di GitHub, bukan di server.
+    image: barumun-pdo-web:${PDO_TAG:-latest}
     build:
       context: .
       dockerfile: apps/web/Dockerfile.prod
