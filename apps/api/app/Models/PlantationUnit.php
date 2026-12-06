@@ -31,6 +31,7 @@ class PlantationUnit extends Model
 
     protected $fillable = [
         'company_id',
+        'estate_id',
         'linked_unit_id',
         'code',
         'name',
@@ -47,6 +48,12 @@ class PlantationUnit extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    /** PDO-KBN-01: kebun tempat unit ini bernaung (dimensi pelaporan). */
+    public function estate(): BelongsTo
+    {
+        return $this->belongsTo(Estate::class);
     }
 
     public function users(): HasMany

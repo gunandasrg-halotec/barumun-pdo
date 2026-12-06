@@ -51,6 +51,11 @@ class RoleSeeder extends Seeder
                 'description' => 'Catat realisasi dengan sumber dana Rekening Utama Perusahaan saja. HO.',
             ],
             [
+                'name'        => 'Direktur Operasional',
+                'code'        => 'DIREKTUR_OPERASIONAL',
+                'description' => 'Penyetuju RKAP. Di PDO hanya baca seluruh unit (dasbor & laporan), tidak ikut rantai approval PDO.',
+            ],
+            [
                 'name'        => 'Integrasi RKAP',
                 'code'        => 'INTEGRASI_RKAP',
                 'description' => 'Akun server MCP. Hanya baca, lintas unit, untuk endpoint /v1/integration/*.',

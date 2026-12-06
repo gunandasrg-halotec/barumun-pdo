@@ -44,7 +44,7 @@ Route::prefix('v1')->group(function () {
 // ─────────────────────────────────────────────────────
 // PROTECTED ROUTES (butuh auth + unit access middleware)
 // ─────────────────────────────────────────────────────
-Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access'])->group(function () {
+Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access', 'ensure.read.only'])->group(function () {
 
     // ── Auth ──────────────────────────────────────────
     Route::post('auth/logout', [AuthController::class, 'logout']);
@@ -55,11 +55,16 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access'])->group(f
     Route::get('roles', [UserController::class, 'roles']);
     Route::get('plantation-units', [PlantationUnitController::class, 'index']);
 
-    // ── Integrasi RKAP (PDO-API-02..04, hanya baca) ───
+    // ── Integrasi RKAP (PDO-API-01..08, hanya baca) ───
     Route::prefix('integration')->group(function () {
+        // PDO-API-01: terbuka untuk semua pengguna terautentikasi — RKAP memakainya
+        // saat login untuk mengetahui peran dan cakupan unit pemilik token.
+        Route::get('whoami', [IntegrationController::class, 'whoami']);
         Route::get('estates', [IntegrationController::class, 'estates']);
         Route::get('subcategories', [IntegrationController::class, 'subcategories']);
         Route::get('roles', [IntegrationController::class, 'roles']);
+        Route::get('budget-usage', [IntegrationController::class, 'budgetUsage']);
+        Route::get('users/{user}/access', [IntegrationController::class, 'userAccess']);
     });
     Route::put('plantation-units/{plantation_unit}', [PlantationUnitController::class, 'updatePayrollEstateMapping']);
 
