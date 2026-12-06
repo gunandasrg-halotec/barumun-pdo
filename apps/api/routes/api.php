@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Budget\PdoBudgetCheckController;
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\MasterData\EstateController;
 use App\Http\Controllers\MasterData\ExpenseCategoryController;
 use App\Http\Controllers\MasterData\ExpenseItemController;
 use App\Http\Controllers\MasterData\ExpenseSubcategoryController;
@@ -55,6 +56,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access', 'ensure.r
     Route::apiResource('users', UserController::class);
     Route::get('roles', [UserController::class, 'roles']);
     Route::get('plantation-units', [PlantationUnitController::class, 'index']);
+
+    // ── Master Data — Kebun (PDO-KBN-01) ──────────────
+    Route::apiResource('estates', EstateController::class)->except(['show']);
 
     // ── Integrasi RKAP (PDO-API-01..08, hanya baca) ───
     Route::prefix('integration')->group(function () {

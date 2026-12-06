@@ -17,6 +17,7 @@ class PlantationUnitController extends Controller
     {
         $query = PlantationUnit::where('company_id', $request->user()->company_id)
             ->where('is_active', true)
+            ->with('estate:id,code,name')
             ->orderByRaw("CASE WHEN code = 'HO' THEN 1 ELSE 0 END")
             ->orderBy('code');
 
@@ -27,7 +28,9 @@ class PlantationUnitController extends Controller
         return response()->json([
             'success' => true,
             // PDO-MCP-K-01: `is_active` wajib ikut; tool list_units MCP menolak unit tanpa field ini.
-            'data'    => $query->get(['id', 'code', 'name', 'is_active', 'payroll_estate_external_id', 'account_code_kas_kebun']),
+            // PDO-KBN-01: estate_id ikut agar layar admin Unit Kebun dapat menampilkan
+            // dan mengubah kebunnya.
+            'data'    => $query->get(['id', 'code', 'name', 'is_active', 'estate_id', 'payroll_estate_external_id', 'account_code_kas_kebun']),
         ]);
     }
 
