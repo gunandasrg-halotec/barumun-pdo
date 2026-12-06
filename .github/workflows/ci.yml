@@ -97,3 +97,22 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
+
+  gambar:
+    name: Gambar produksi (build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Perintah di bawah ini HARUS sama persis dengan yang dipakai
+      # .github/workflows/deploy.yml. Tujuannya: kerusakan Dockerfile ketahuan
+      # di PR, bukan saat rilis otomatis sudah berjalan ke produksi.
+      - name: Bangun gambar API
+        run: docker build -t barumun-pdo-api:ci -f apps/api/Dockerfile.prod .
+
+      - name: Bangun gambar Web
+        run: |
+          docker build -t barumun-pdo-web:ci \
+            --build-arg "VITE_API_URL=https://pdo.barumun-plantation.com" \
+            -f apps/web/Dockerfile.prod .

@@ -1,0 +1,70 @@
+name: Kembalikan rilis
+
+# Mengembalikan produksi PDO ke rilis sebelumnya, atau ke SHA tertentu yang
+# gambarnya masih ada di server (scripts/deploy.sh menyimpan 3 rilis terakhir).
+#
+# MIGRASI TIDAK DIBATALKAN. Entrypoint kontainer api menjalankan
+# `php artisan migrate --force` setiap start dan workflow ini tidak menjalankan
+# `migrate:rollback`; rilis lama harus bisa berjalan di atas skema yang lebih
+# baru. Bila skema benar-benar harus turun, pulihkan dari cadangan AWS RDS.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: SHA tujuan. Kosong = rilis sebelumnya (.rilis/SEBELUMNYA di server).
+        required: false
+
+permissions:
+  contents: read
+
+# Sengaja sama dengan grup CD: pengembalian dan rilis tidak boleh berjalan bersamaan.
+concurrency:
+  group: rilis-pdo
+  cancel-in-progress: false
+
+jobs:
+  kembalikan:
+    name: Kembalikan produksi
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      SSH_HOST: ${{ vars.SSH_HOST || '54.206.23.51' }}
+      SSH_USER: ${{ vars.SSH_USER || 'ubuntu' }}
+      PROJECT_DIR: ${{ vars.PROJECT_DIR || '/var/www/pdo.barumun-plantation.com' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pastikan konfigurasi terisi
+        env:
+          KUNCI: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          [ -n "$KUNCI" ] || { echo "::error::Secret DEPLOY_SSH_KEY belum diisi."; exit 1; }
+
+      - name: Siapkan SSH
+        env:
+          KUNCI: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KUNCI" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$HOSTS" ]; then
+            printf '%s\n' "$HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::Secret SSH_KNOWN_HOSTS belum diisi; kunci host diambil lewat ssh-keyscan."
+            ssh-keyscan -t ed25519,ecdsa,rsa "$SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+          printf 'Host server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking yes\n  ServerAliveInterval 20\n' \
+            "$SSH_HOST" "$SSH_USER" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Kembalikan di server
+        run: |
+          ssh server "PROJECT_DIR='$PROJECT_DIR' bash -s -- '${{ inputs.sha }}'" < scripts/rollback.sh
+
+      - name: Periksa kesehatan dari luar
+        env:
+          BASE_URL: ${{ vars.SITE_URL || 'https://pdo.barumun-plantation.com' }}
+        run: bash scripts/health-check.sh

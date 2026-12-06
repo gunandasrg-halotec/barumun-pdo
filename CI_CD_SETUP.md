@@ -1,222 +1,131 @@
-# CI/CD Setup Guide
+# CI/CD PDO Barumun
 
-This document explains how to set up the GitHub Actions CI/CD pipeline for automated deployments.
+Dokumen ini menjelaskan pipeline yang **benar-benar ada di repo ini**.
 
-## What's Included
+> Versi sebelumnya dokumen ini menjelaskan pipeline berbasis GitHub Container
+> Registry yang tidak pernah terpasang: `deploy.yml` lama hanya manual dan
+> `scripts/deploy.sh` membangun gambar di server. Dokumen ini menggantikannya.
 
-- **GitHub Actions Workflow** (`.github/workflows/deploy.yml`)
-  - Triggers on every push to `main` branch
-  - Builds Docker images for API and Web
-  - Pushes images to GitHub Container Registry (GHCR)
-  - Deploys to production server
-  - Runs health checks
-  - Sends Slack notifications
+## Ringkas
 
-- **Deployment Script** (`scripts/deploy.sh`)
-  - Pulls latest code from GitHub
-  - Logs into GHCR
-  - Pulls latest Docker images
-  - Recreates containers
-  - Verifies container status
+| Workflow | Berkas | Pemicu | Guna |
+| --- | --- | --- | --- |
+| **CI** | `.github/workflows/ci.yml` | setiap PR, setiap push ke `main`, manual | Uji API (PHPUnit, PHP 8.4 + PostgreSQL), uji web (lint, typecheck, vitest, build), build kedua gambar produksi |
+| **CD** | `.github/workflows/deploy.yml` | **otomatis setelah CI lulus di `main`**, atau manual | Bangun gambar di GitHub → kirim ke server → rilis → periksa kesehatan |
+| **Kembalikan rilis** | `.github/workflows/rollback.yml` | manual | Kembalikan ke rilis sebelumnya atau SHA tertentu |
 
-- **Health Check Script** (`scripts/health-check.sh`)
-  - Checks Web UI is responding
-  - Checks API is responding
-  - Retries with exponential backoff
-  - Reports status
+## Mengapa dirancang begini
 
-## Setup Instructions
+Rilis otomatis pernah ada di repo ini lalu dimatikan karena **deploy tanpa
+pengawasan menjatuhkan produksi**. Saat itu ada dua lubang:
 
-### 1. Generate SSH Deploy Key (One-time)
+1. **Tidak ada CI sama sekali.** Tidak satu pun dari 402 uji berjalan sebelum
+   kode mendarat di server.
+2. **Gambar dibangun di server.** Server ini dipakai bersama dengan RKAP dan
+   sisa RAM-nya hanya ±0,9 GB. Membangun gambar PHP dan bundel Vite di sana
+   saat produksi sedang melayani pengguna adalah undangan untuk kehabisan memori.
 
-Create a dedicated SSH key pair for GitHub Actions to use for server deployment:
+Otomatisasi dihidupkan lagi dengan tiga pengaman:
+
+1. **Gerbang uji.** CD memakai pemicu `workflow_run` dan hanya berjalan bila CI
+   berkesimpulan `success` pada push ke `main`. Kode yang gagal uji tidak bisa
+   mencapai server.
+2. **Build di GitHub.** CD membangun `barumun-pdo-api` dan `barumun-pdo-web` di
+   runner, lalu mengalirkannya lewat `docker save | gzip | ssh 'docker load'`.
+   `scripts/deploy.sh` **menolak berjalan** bila gambar untuk SHA itu tidak ada
+   di server — sengaja berhenti, bukan membangun sendiri.
+3. **Pengembalian otomatis.** Bila pemeriksaan kesehatan gagal setelah rilis,
+   `scripts/deploy.sh` mengembalikan rilis sebelumnya sendiri, tanpa menunggu
+   manusia, lalu memeriksa kesehatan lagi.
+
+## Rem darurat
+
+Settings → Secrets and variables → Actions → **Variables** → `CD_NONAKTIF=true`.
+
+Rilis otomatis berhenti seketika. Rilis manual lewat **Actions → CD → Run
+workflow** tetap bisa. Hapus variabel itu untuk menyalakannya lagi.
+
+## Pengaturan yang dibutuhkan
+
+Settings → Environments → **production**.
+
+### Secrets
+
+| Nama | Wajib | Isi |
+| --- | --- | --- |
+| `DEPLOY_SSH_KEY` | ya | Kunci privat SSH untuk `ubuntu@54.206.23.51`. Seluruh isi berkas, termasuk baris `-----BEGIN ...-----`. |
+| `SSH_KNOWN_HOSTS` | disarankan | Keluaran `ssh-keyscan -t ed25519,ecdsa,rsa 54.206.23.51`. Bila kosong, workflow mengambil kunci host saat rilis (rawan man-in-the-middle) dan memasang peringatan di log. |
+
+### Variables (semuanya opsional — nilai bawaan sama dengan setelan sekarang)
+
+| Nama | Bawaan |
+| --- | --- |
+| `SSH_HOST` | `54.206.23.51` |
+| `SSH_USER` | `ubuntu` |
+| `PROJECT_DIR` | `/var/www/pdo.barumun-plantation.com` |
+| `SITE_URL` | `https://pdo.barumun-plantation.com` |
+| `VITE_API_URL` | `https://pdo.barumun-plantation.com` |
+| `CD_NONAKTIF` | tidak diisi (rilis otomatis menyala) |
+
+### Membuat kunci SSH (sekali saja)
 
 ```bash
-# On your local machine, generate a new SSH key
-ssh-keygen -t rsa -b 4096 -f ~/.ssh/deploy_key_pdo -C "github-actions-deploy"
-# Don't set a passphrase (leave it empty for automated deploys)
-
-# Add public key to server's authorized_keys
+ssh-keygen -t ed25519 -f ~/.ssh/deploy_key_pdo -C "github-actions-deploy" -N ""
 ssh-copy-id -i ~/.ssh/deploy_key_pdo.pub ubuntu@54.206.23.51
-
-# Or manually add it:
-cat ~/.ssh/deploy_key_pdo.pub | ssh ubuntu@54.206.23.51 'cat >> ~/.ssh/authorized_keys'
+# lalu isi secret DEPLOY_SSH_KEY dengan isi ~/.ssh/deploy_key_pdo
+ssh-keyscan -t ed25519,ecdsa,rsa 54.206.23.51   # isi secret SSH_KNOWN_HOSTS
 ```
 
-### 2. Add GitHub Secrets
+## Jalannya rilis
 
-Go to your GitHub repository → **Settings** → **Secrets and variables** → **Actions** and add:
+1. PR digabung ke `main`.
+2. **CI** jalan: uji API, uji web, build kedua gambar produksi.
+3. CI lulus → **CD** jalan sendiri.
+4. CD membangun gambar bertag SHA commit, mengalirkannya ke server.
+5. `scripts/deploy.sh` di server:
+   - memastikan gambar `barumun-pdo-api:<sha>` dan `barumun-pdo-web:<sha>` ada
+     (kalau tidak: berhenti, tidak membangun);
+   - mencatat SHA yang sedang berjalan ke `.rilis/SEBELUMNYA`;
+   - `git reset --hard <sha>`;
+   - `docker compose up -d` — hanya kontainer yang gambarnya berubah;
+   - memeriksa kesehatan 12× setiap 5 detik;
+   - **gagal → kembalikan ke SHA sebelumnya secara otomatis**, lalu periksa lagi;
+   - membersihkan gambar lama, menyisakan 3 rilis terakhir.
+6. CD memeriksa kesehatan sekali lagi dari luar (lewat internet), sehingga nginx
+   host dan TLS ikut teruji.
 
-#### Required Secrets:
+**Migrasi** dijalankan entrypoint kontainer api (`php artisan migrate --force`)
+setiap kali kontainer start.
 
-1. **`DEPLOY_SSH_KEY`**
-   - Value: Contents of `~/.ssh/deploy_key_pdo` (the private key)
-   - Copy entire content including `-----BEGIN RSA PRIVATE KEY-----` and `-----END RSA PRIVATE KEY-----`
+## Batas pengembalian — baca sebelum mengandalkannya
 
-2. **`SLACK_WEBHOOK_URL`** (optional, but recommended)
-   - Go to Slack Workspace → Apps → Create an Incoming Webhook
-   - Slack Setup:
-     1. Go to api.slack.com/apps
-     2. Create New App → From scratch
-     3. Name: "Barumun PDO Deployments"
-     4. Workspace: Your workspace
-     5. Go to Incoming Webhooks → Activate
-     6. Add New Webhook to Channel → Select deployment channel
-     7. Copy the Webhook URL
-   - Add to GitHub: Paste the Webhook URL as `SLACK_WEBHOOK_URL`
+Pengembalian hanya mengembalikan **kode dan gambar**, tidak pernah membatalkan
+migrasi. Rilis lama karena itu harus bisa berjalan di atas skema yang lebih
+baru. Hindari migrasi yang merusak kompatibilitas mundur dalam satu rilis;
+pecah menjadi dua rilis (tambah kolom dulu, hapus kolom lama di rilis
+berikutnya). Bila skema benar-benar harus turun, pulihkan dari cadangan AWS RDS.
 
-#### GitHub Token (Already Available)
-- `GITHUB_TOKEN` is automatically provided by GitHub Actions (no setup needed)
-- It's used to push images to GHCR and authenticate the workflow
+Gambar lama hanya disimpan **3 rilis terakhir**. Untuk kembali lebih jauh,
+jalankan CD manual pada SHA tersebut agar gambarnya dibangun ulang.
 
-### 3. Server Setup
+## Bila ada masalah
 
-Ensure the server has Docker installed and can pull from GHCR:
+| Gejala | Kemungkinan |
+| --- | --- |
+| CD tidak jalan setelah merge | `CD_NONAKTIF=true`, atau CI gagal. `workflow_run` juga hanya aktif bila `deploy.yml` sudah ada di `main`. |
+| `Gambar barumun-pdo-api:<sha> tidak ada di server` | Langkah pengiriman gambar gagal. Periksa log "Kirim gambar ke server". |
+| `Permission denied (publickey)` | `DEPLOY_SSH_KEY` salah, atau kunci publiknya belum ada di `~/.ssh/authorized_keys` di server. |
+| Kesehatan di dalam server lulus, dari luar gagal | Kontainer sehat tetapi nginx host atau TLS bermasalah. Periksa dulu; jangan langsung dikembalikan. |
+| Server kehabisan disk | `scripts/deploy.sh` menyisakan 3 gambar per repo. Untuk membersihkan lebih dalam: `docker image prune -a` di server, saat tidak ada rilis berjalan. |
 
-```bash
-# SSH into server
-ssh -i ~/Downloads/BPN.pem ubuntu@54.206.23.51
-
-# The deploy script handles login automatically, but verify docker is running:
-docker ps
-
-# Verify you can manually pull from GHCR (this will fail until images are pushed)
-# Don't worry if this fails on first run - CI/CD will push the images
-```
-
-## How It Works
-
-### Workflow on Every `main` Push:
-
-1. **Build Phase** (GitHub Actions Runner)
-   - Checks out code
-   - Sets up Docker Buildx
-   - Logs into GitHub Container Registry
-   - Builds API Docker image
-   - Builds Web Docker image
-   - Pushes both images to GHCR with tags:
-     - `main` (latest from main branch)
-     - `main-<short-sha>` (specific commit)
-
-2. **Deploy Phase** (On Server via SSH)
-   - Fetches latest code from GitHub
-   - Logs into GHCR using `GITHUB_TOKEN`
-   - Pulls latest images: `ghcr.io/gunandasrg-halotec/barumun-pdo/api:main`
-   - Pulls latest images: `ghcr.io/gunandasrg-halotec/barumun-pdo/web:main`
-   - Tags images for docker-compose
-   - Stops old containers
-   - Starts new containers with fresh images
-   - Verifies containers are running
-
-3. **Health Check Phase** (GitHub Actions)
-   - Waits 5 seconds for services to stabilize
-   - Checks Web UI (https://pdo.barumun-plantation.com)
-   - Checks API responsiveness
-   - Retries up to 5 times if services aren't ready
-
-4. **Notification Phase**
-   - On Success: Sends Slack message with deployment details and links
-   - On Failure: Sends Slack alert with workflow link for debugging
-
-## Testing the Pipeline
-
-### Option 1: Make a Test Commit
-
-```bash
-cd ~/Documents/CodingWork/Barumun-pdo/barumun-pdo
-echo "# Test deployment" >> README.md
-git add README.md
-git commit -m "test: trigger CI/CD pipeline"
-git push origin main
-```
-
-Then watch the workflow:
-1. Go to GitHub repository → **Actions**
-2. Click the latest workflow run
-3. Watch build-and-push and deploy jobs execute
-4. Check Slack for notification (if configured)
-
-### Option 2: Manual Trigger (Not in Current Setup)
-
-If you want to add manual trigger capability, add this to the top of `.github/workflows/deploy.yml`:
-
-```yaml
-on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:  # Allows manual trigger from GitHub UI
-```
-
-## Monitoring & Troubleshooting
-
-### View Workflow Logs
-
-1. Go to **Actions** tab on GitHub
-2. Click the workflow run
-3. Click the job (build-and-push or deploy)
-4. View logs in real-time or after completion
-
-### Common Issues
-
-#### 1. SSH Key Permission Denied
-- Check `DEPLOY_SSH_KEY` secret is correctly set (entire private key content)
-- Verify public key is in `~/.ssh/authorized_keys` on server
-- Test manually: `ssh -i deploy_key ubuntu@54.206.23.51`
-
-#### 2. GHCR Image Not Found
-- Ensure first build succeeded in Actions tab
-- Check image name matches workflow: `ghcr.io/gunandasrg-halotec/barumun-pdo/api:main`
-- Verify repository is public (or runner has access to private registry)
-
-#### 3. Health Check Fails After Deployment
-- Check container logs on server: `docker compose -f docker-compose.prod.yml logs api`
-- Verify containers started: `docker ps`
-- Check network connectivity: `curl -I https://pdo.barumun-plantation.com`
-
-#### 4. Slack Webhook Not Working
-- Verify `SLACK_WEBHOOK_URL` is correct in GitHub Secrets
-- Test webhook manually: `curl -X POST -H 'Content-type: application/json' --data '{"text":"test"}' YOUR_WEBHOOK_URL`
-- Check Slack workspace webhook is still active (they can expire)
-
-## Disabling/Pausing Deployments
-
-To temporarily pause CI/CD without removing the workflow:
-
-1. Go to Actions tab
-2. Click "Disable workflow" on the workflow
-3. To re-enable, click "Enable workflow"
-
-Or delete `.github/workflows/deploy.yml` to disable permanently (remove and commit).
-
-## Next Steps
-
-1. ✅ Files created locally (workflow, scripts, guide)
-2. ⏭️ **Push these files to GitHub**
-3. ⏭️ **Add GitHub Secrets** (DEPLOY_SSH_KEY, SLACK_WEBHOOK_URL)
-4. ⏭️ **Set up SSH key pair** (generate and add to server)
-5. ⏭️ **Test the pipeline** (make a test commit)
-6. ⏭️ **Verify Slack notifications** (if using Slack)
-
-## File Structure
+## Berkas terkait
 
 ```
-.github/
-  workflows/
-    deploy.yml              # Main CI/CD workflow
-scripts/
-  deploy.sh               # Server deployment script
-  health-check.sh         # Health check script
-CI_CD_SETUP.md           # This file
+.github/workflows/ci.yml        # gerbang uji + build gambar
+.github/workflows/deploy.yml    # CD otomatis
+.github/workflows/rollback.yml  # pengembalian manual
+scripts/deploy.sh               # dijalankan DI SERVER oleh CD
+scripts/rollback.sh             # dijalankan DI SERVER oleh workflow pengembalian
+scripts/health-check.sh         # dijalankan di runner, lewat internet
+docker-compose.prod.yml         # memakai image: bertag ${PDO_TAG}
 ```
-
-## Security Notes
-
-- **SSH Key**: Never commit the private SSH key to the repository
-- **GitHub Token**: Only valid during workflow execution, automatically scoped to current repo
-- **Slack Webhook**: Can be rotated at any time via Slack workspace settings
-- **Least Privilege**: The deploy SSH key only needs access to pull code and manage Docker
-
----
-
-For questions or issues, check the GitHub Actions logs first, then verify server state manually with SSH.
