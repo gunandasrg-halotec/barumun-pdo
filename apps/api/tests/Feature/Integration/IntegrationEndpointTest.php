@@ -111,7 +111,8 @@ class IntegrationEndpointTest extends TestCase
     /** PDO-ROL-01: Direktur Operasional juga baca-saja, tetapi tetap boleh melihat. */
     public function test_direktur_operasional_boleh_membaca_tetapi_tidak_menulis(): void
     {
-        $peran = Role::factory()->create(['code' => Role::DIREKTUR_OPERASIONAL]);
+        // Sama seperti INTEGRASI_RKAP: migrasi 2026_12_06_000001 sudah menyisipkannya.
+        $peran = Role::where('code', Role::DIREKTUR_OPERASIONAL)->firstOrFail();
 
         $direktur = User::factory()->create([
             'role_id'            => $peran->id,
