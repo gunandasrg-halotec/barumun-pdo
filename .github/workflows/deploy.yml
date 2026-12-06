@@ -68,6 +68,13 @@ jobs:
         run: |
           SHA="${{ inputs.sha || github.event.workflow_run.head_sha }}"
           [ -n "$SHA" ] || SHA="$(gh api repos/${{ github.repository }}/commits/main --jq .sha)"
+          # SHA harus lengkap 40 karakter. actions/checkout memperlakukan nilai
+          # yang lebih pendek sebagai NAMA CABANG, lalu gagal mencari
+          # refs/heads/<sha>* dengan pesan yang tidak menyebut sebabnya.
+          if ! printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::SHA '$SHA' bukan SHA lengkap 40 karakter heksadesimal. Pakai keluaran 'git rev-parse <ref>', bukan SHA pendek."
+            exit 1
+          fi
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "Merilis $SHA"
 
@@ -80,9 +87,28 @@ jobs:
             [ -n "${!v}" ] || { echo "::error::Variabel '$v' kosong."; exit 1; }
           done
 
+      # Kode aplikasi pada SHA yang dirilis — hanya untuk membangun gambar.
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.sha.outputs.sha }}
+
+      # Skrip rilis diambil dari ref workflow ini (main), BUKAN dari SHA yang
+      # dirilis. Sebabnya ditemukan pada rilis 6 Des 2026: `< scripts/deploy.sh`
+      # dulu membaca berkas hasil checkout di atas, sehingga merilis SHA lama
+      # ikut menjalankan deploy.sh versi SHA itu — yang `git reset --hard
+      # origin/main` dan membangun gambar DI SERVER. Akibatnya kode yang
+      # terpasang bukan SHA yang diminta, dan pengaman "jangan build di server"
+      # terlewati diam-diam.
+      #
+      # deploy.sh / rollback.sh / health-check.sh adalah ALAT rilis, bukan isi
+      # rilis: alat selalu dari main, bahan dari SHA.
+      - name: Ambil skrip rilis dari main
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .alat-rilis
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: false
 
       # Build DI SINI, bukan di server: server bersama hanya punya sisa RAM
       # ±0,9 GB dan membangun gambar di sana berisiko OOM saat produksi melayani.
@@ -125,14 +151,14 @@ jobs:
 
       - name: Rilis di server
         run: |
-          ssh server "PROJECT_DIR='$PROJECT_DIR' bash -s -- '${{ steps.sha.outputs.sha }}'" < scripts/deploy.sh
+          ssh server "PROJECT_DIR='$PROJECT_DIR' bash -s -- '${{ steps.sha.outputs.sha }}'" < .alat-rilis/scripts/deploy.sh
 
       # Pemeriksaan dari luar: ikut menguji nginx host dan TLS, bukan hanya
       # kontainer seperti pemeriksaan di dalam deploy.sh.
       - name: Periksa kesehatan dari luar
         env:
           BASE_URL: ${{ vars.SITE_URL || 'https://pdo.barumun-plantation.com' }}
-        run: bash scripts/health-check.sh
+        run: bash .alat-rilis/scripts/health-check.sh
 
       - name: Bila gagal
         if: failure()

@@ -33,6 +33,10 @@ jobs:
       SSH_USER: ${{ vars.SSH_USER || 'ubuntu' }}
       PROJECT_DIR: ${{ vars.PROJECT_DIR || '/var/www/pdo.barumun-plantation.com' }}
     steps:
+      # TANPA `ref:` — sengaja. Checkout memakai ref workflow ini (main), jadi
+      # rollback.sh dan health-check.sh selalu versi terbaru. JANGAN menambahkan
+      # `ref: ${{ inputs.sha }}` di sini: itu akan menjalankan skrip versi SHA
+      # tujuan, cacat yang sama yang merusak rilis 6 Des 2026 di deploy.yml.
       - uses: actions/checkout@v4
 
       - name: Pastikan konfigurasi terisi

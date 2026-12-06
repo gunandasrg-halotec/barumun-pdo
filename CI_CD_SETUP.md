@@ -97,6 +97,28 @@ ssh-keyscan -t ed25519,ecdsa,rsa 54.206.23.51   # isi secret SSH_KNOWN_HOSTS
 **Migrasi** dijalankan entrypoint kontainer api (`php artisan migrate --force`)
 setiap kali kontainer start.
 
+### Alat rilis selalu dari `main`, bahan rilis dari SHA
+
+CD melakukan **dua** checkout: kode aplikasi pada SHA yang dirilis (untuk
+dibangun jadi gambar), dan `scripts/` dari `main` ke `.alat-rilis/` (untuk
+dijalankan). `deploy.sh`, `rollback.sh`, dan `health-check.sh` adalah alat
+rilis, bukan isi rilis.
+
+Pemisahan ini dibuat setelah rilis 6 Desember 2026. Saat itu CD hanya punya satu
+checkout, dan `ssh server ... < scripts/deploy.sh` membaca berkas hasil checkout
+SHA tujuan. Rilis uji ke SHA lama `a0f542a` karena itu menjalankan `deploy.sh`
+versi lama, yang `git reset --hard origin/main` dan `docker compose build` di
+server. Akibatnya yang terpasang justru `main` terbaru, dibangun di server —
+dua pengaman utama rancangan ini terlewati tanpa satu pun pesan gagal.
+
+Aturan yang lahir darinya: **jangan pernah memberi `ref: <sha-tujuan>` pada
+checkout yang skripnya akan dijalankan.** `rollback.yml` sengaja memakai
+`actions/checkout@v4` tanpa `ref`.
+
+Masukan `sha` juga wajib SHA lengkap 40 karakter; CD menolak SHA pendek, sebab
+`actions/checkout` memperlakukan nilai pendek sebagai nama cabang dan gagal
+dengan pesan yang tidak menyebut sebabnya.
+
 ## Batas pengembalian — baca sebelum mengandalkannya
 
 Pengembalian hanya mengembalikan **kode dan gambar**, tidak pernah membatalkan
