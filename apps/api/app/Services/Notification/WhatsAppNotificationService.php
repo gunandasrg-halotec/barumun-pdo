@@ -3,6 +3,7 @@
 namespace App\Services\Notification;
 
 use App\Models\NotificationTemplate;
+use App\Models\PdoBudgetCheck;
 use App\Models\PdoHeader;
 use App\Models\PdoSupplementaryHeader;
 use App\Models\PlantationUnit;
@@ -40,8 +41,40 @@ class WhatsAppNotificationService
             $pdo->company_id,
             NotificationTemplate::EVENT_PDO_SUBMITTED,
             $this->asistenByUnit($pdo),
-            $this->baseVars($pdo)
+            $this->baseVars($pdo),
+            $this->peringatanPaguRkap(PdoBudgetCheck::DOCUMENT_PDO, $pdo->id)
         );
+    }
+
+    /**
+     * PDO-PGU-08 — penanda pelampauan anggaran RKAP untuk notifikasi penyetuju.
+     *
+     * Dibaca dari snapshot pemeriksaan (`is_current`), bukan dihitung ulang, supaya
+     * isi notifikasi sama persis dengan tabel yang dilihat penyetuju di layar.
+     */
+    private function peringatanPaguRkap(string $documentType, string $documentId): string
+    {
+        $pemeriksaan = PdoBudgetCheck::where('document_type', $documentType)
+            ->where('document_id', $documentId)
+            ->where('is_current', true)
+            ->get(['status']);
+
+        if ($pemeriksaan->isEmpty()) {
+            return '';
+        }
+
+        $melampaui = $pemeriksaan->where('status', PdoBudgetCheck::STATUS_MELAMPAUI_BULAN)->count();
+        $tidakTersedia = $pemeriksaan->where('status', PdoBudgetCheck::STATUS_TIDAK_TERSEDIA)->count();
+
+        if ($melampaui > 0) {
+            return "\n\n⚠️ *Melampaui anggaran RKAP* pada {$melampaui} sub-kategori. Justifikasi terlampir di layar persetujuan.";
+        }
+
+        if ($tidakTersedia > 0) {
+            return "\n\nℹ️ Anggaran RKAP tidak dapat diperiksa saat pengajuan ({$tidakTersedia} sub-kategori).";
+        }
+
+        return '';
     }
 
     /** Asisten reject → Kerani (creator) */
@@ -640,7 +673,12 @@ class WhatsAppNotificationService
     // SEND ENGINE
     // ─────────────────────────────────────────────────────
 
-    private function send(string $companyId, string $eventType, iterable $recipients, array $variables): void
+    /**
+     * @param  string  $appendix  PDO-PGU-08: baris tambahan yang ditempelkan di akhir
+     *         pesan, di luar templat. Dipakai untuk penanda "melampaui anggaran RKAP"
+     *         agar penyetuju melihatnya tanpa setiap templat harus disunting dulu.
+     */
+    private function send(string $companyId, string $eventType, iterable $recipients, array $variables, string $appendix = ''): void
     {
         $template = NotificationTemplate::where('company_id', $companyId)
             ->where('event_type', $eventType)
@@ -681,7 +719,7 @@ class WhatsAppNotificationService
             if (in_array($user->id, $sentUserIds)) continue;
             $sentUserIds[] = $user->id;
 
-            $message = $template->render(array_merge($variables, ['nama_user' => $user->full_name]));
+            $message = $template->render(array_merge($variables, ['nama_user' => $user->full_name])) . $appendix;
             $phone   = $this->toInternationalFormat($user->whatsapp_number);
 
             try {

@@ -340,6 +340,7 @@ class MasterDataService
         $old = $unit->toArray();
 
         $unit->update([
+            'estate_id' => array_key_exists('estate_id', $data) ? $data['estate_id'] : $unit->estate_id,
             'payroll_estate_external_id' => array_key_exists('payroll_estate_external_id', $data)
                 ? $data['payroll_estate_external_id']
                 : $unit->payroll_estate_external_id,

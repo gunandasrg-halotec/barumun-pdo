@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/Modal'
 import { fmtDate, fmtPeriode } from '@/lib/format'
 import { useToastStore } from '@/store/toast.store'
 import { canApprove } from '@/lib/auth'
+import { RkapBudgetPanel } from '@/components/pdo/RkapBudgetPanel'
 import type { RoleCode } from '@/types'
 import { ArrowLeft, CheckCircle, XCircle, Clock, AlertCircle } from 'lucide-react'
 
@@ -203,6 +204,15 @@ export function ApprovalTimelinePage() {
           )
         })}
       </div>
+
+      {/* PDO-PGU-08: pemeriksaan pagu RKAP saat dokumen diajukan. Panel menyembunyikan
+          dirinya bila dokumen ini memang tidak diperiksa. Penyetuju hanya membaca —
+          justifikasi tidak dapat diubah di sini. */}
+      {id && (
+        <div className="mt-6">
+          <RkapBudgetPanel documentType="pdo" documentId={id} mode="approval" />
+        </div>
+      )}
 
       {/* Modal Approve/Reject */}
       <Modal

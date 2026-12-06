@@ -33,12 +33,12 @@ class EnsureUnitAccess
         }
 
         // Kerani & Asisten: bind daftar unit_id (unit sendiri + unit yang di-link,
-        // mis. "Sosa Replanting" di-link dari "Sosa") ke container untuk Global Scope.
-        if ($user->plantation_unit_id) {
-            $unitIds = array_values(array_filter([
-                $user->plantation_unit_id,
-                $user->plantationUnit?->linked_unit_id,
-            ]));
+        // mis. "Sosa Replanting" di-link dari "Sosa", ditambah unit sekebun bila
+        // kebunnya menyalakan shared_unit_access — PDO-KBN-03) ke container untuk
+        // Global Scope.
+        $unitIds = $user->accessibleUnitIds();
+
+        if ($unitIds !== null && $unitIds !== []) {
             app()->instance('current_unit_ids', $unitIds);
         }
 

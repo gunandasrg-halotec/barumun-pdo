@@ -35,6 +35,17 @@ return [
         ],
     ],
 
+    /*
+     * PDO-PGU-01 — sambungan ke server MCP `barumun-rkap` untuk membaca pagu
+     * (tool get_pagu / RKT-01). Dibiarkan kosong berarti pengecekan pagu tidak
+     * aktif: PDO berjalan seperti sebelumnya dan pemeriksaan ditandai
+     * `tidak_tersedia`, bukan gagal.
+     */
+    'rkap_mcp' => [
+        'url'   => env('RKAP_MCP_URL'),
+        'token' => env('RKAP_MCP_TOKEN'),
+    ],
+
     'payroll_internal_api' => [
         'base_url' => env('PAYROLL_INTERNAL_API_BASE_URL'),
         'token' => env('PAYROLL_INTERNAL_API_TOKEN'),

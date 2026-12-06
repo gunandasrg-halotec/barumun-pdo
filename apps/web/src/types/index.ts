@@ -21,8 +21,20 @@ export interface PlantationUnit {
   code: string
   name: string
   is_active: boolean
+  /** PDO-KBN-01: kebun (lokasi fisik) unit ini — wajib terisi (K-38). */
+  estate_id?: string | null
   payroll_estate_external_id?: string | null
   account_code_kas_kebun?: string | null
+}
+
+/** PDO-KBN-01 — kebun = lokasi fisik yang memiliki anggaran sendiri (K-38). */
+export interface Estate {
+  id: string
+  code: string
+  name: string
+  is_active: boolean
+  shared_unit_access: boolean
+  unit_count: number
 }
 
 export interface AuthUser {

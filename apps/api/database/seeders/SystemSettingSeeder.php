@@ -30,6 +30,30 @@ class SystemSettingSeeder extends Seeder
                 'description' => 'Selisih |Transfer - Realisasi| per item (Rupiah) yang mewajibkan penjelasan. Default: Rp 500.000.',
             ],
 
+            // ── Pengecekan pagu RKAP (PDO-PGU-10) ─────────────────────────
+            // Default mati: PDO berjalan seperti sebelumnya sampai Manajer Keuangan
+            // menyalakannya setelah RKAP tahun berjalan disahkan.
+            [
+                'key'         => 'rkap_budget_check_enabled',
+                'value'       => '0',
+                'description' => 'Nyalakan pengecekan pagu RKAP saat submit PDO & PDO Tambahan.',
+            ],
+            [
+                'key'         => 'rkap_budget_check_start_period',
+                'value'       => '2027-01',
+                'description' => 'Periode PDO paling awal yang diperiksa terhadap pagu RKAP, format YYYY-MM.',
+            ],
+            [
+                'key'         => 'rkap_budget_check_excluded_categories',
+                'value'       => '["PHD"]',
+                'description' => 'Kode kategori biaya yang tidak diperiksa terhadap pagu RKAP (JSON array).',
+            ],
+            [
+                'key'         => 'rkap_budget_check_only_unit_codes',
+                'value'       => '[]',
+                'description' => 'Uji coba terbatas: kode unit yang ikut diperiksa (JSON array). Kosong = semua unit.',
+            ],
+
             // ── WhatsApp Gateway ───────────────────────────────────────────
             [
                 'key'         => 'wa_gateway_url',

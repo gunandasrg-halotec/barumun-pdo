@@ -69,6 +69,45 @@ class User extends Authenticatable
 
     // ─── Helper methods ───────────────────────────────────
 
+    /**
+     * PDO-API-01/08 — unit yang boleh dibaca akun ini, sebagai daftar id.
+     *
+     * Satu sumber kebenaran untuk EnsureUnitAccess, `/integration/whoami`, dan
+     * `/integration/users/{id}/access`, supaya cakupan yang dilaporkan ke RKAP
+     * tidak pernah berbeda dari cakupan yang benar-benar berlaku di PDO.
+     *
+     * `null` berarti semua unit (peran lintas unit); array berarti terbatas pada
+     * unit sendiri + unit yang di-link (PDO-KBN-02) + unit sekebun bila kebunnya
+     * menyalakan `shared_unit_access` (PDO-KBN-03).
+     *
+     * @return array<int,string>|null
+     */
+    public function accessibleUnitIds(): ?array
+    {
+        if (in_array($this->role?->code, Role::CROSS_UNIT_ROLES, true)) {
+            return null;
+        }
+
+        if ($this->plantation_unit_id === null) {
+            return [];
+        }
+
+        $unit = $this->plantationUnit;
+
+        $ids = array_filter([
+            $this->plantation_unit_id,
+            $unit?->linked_unit_id,
+        ]);
+
+        if ($unit?->estate_id !== null && $unit?->estate?->shared_unit_access === true) {
+            $ids = array_merge($ids, PlantationUnit::where('estate_id', $unit->estate_id)
+                ->pluck('id')
+                ->all());
+        }
+
+        return array_values(array_unique($ids));
+    }
+
     public function hasRole(string $roleCode): bool
     {
         return $this->role?->code === $roleCode;

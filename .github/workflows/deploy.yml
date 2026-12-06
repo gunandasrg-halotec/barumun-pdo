@@ -1,30 +1,145 @@
-name: Deploy to Production
+name: CD
 
-# Manual trigger only. Auto-deploy on every push to main was disabled after an
-# unattended deploy took production down: pushing code does not rebuild and
-# restart prod unless a human explicitly runs this workflow.
+# Rilis OTOMATIS ke produksi setiap kali CI lulus di main.
+#
+# Riwayat yang perlu diketahui sebelum mengubah berkas ini: rilis otomatis
+# pernah ada, lalu dimatikan karena deploy tanpa pengawasan menjatuhkan
+# produksi. Saat itu repo ini TIDAK punya CI sama sekali — tidak ada satu pun
+# uji yang berjalan sebelum kode mendarat di server, dan gambar Docker dibangun
+# DI SERVER yang sisa RAM-nya hanya ±0,9 GB (server bersama dengan RKAP).
+#
+# Otomatisasi dihidupkan lagi dengan tiga pengaman yang dulu tidak ada:
+#   1. Gerbang uji — workflow ini hanya berjalan setelah CI LULUS di main.
+#   2. Build di GitHub — gambar dibangun di runner lalu dikirim lewat
+#      `docker save` → `docker load`. Server tidak pernah membangun gambar lagi.
+#   3. Pengembalian otomatis — bila pemeriksaan kesehatan gagal setelah rilis,
+#      scripts/deploy.sh mengembalikan rilis sebelumnya tanpa menunggu manusia.
+#
+# Rem darurat: Settings → Secrets and variables → Actions → Variables,
+# set CD_NONAKTIF=true. Rilis otomatis berhenti; rilis manual lewat
+# Actions → CD → Run workflow tetap bisa.
+#
+# Pengaturan (Settings → Environments → production):
+#   Secrets  : DEPLOY_SSH_KEY (wajib), SSH_KNOWN_HOSTS (disarankan)
+#   Variables: SSH_HOST, SSH_USER, PROJECT_DIR, SITE_URL, VITE_API_URL (opsional,
+#              semuanya punya nilai bawaan yang sama dengan setelan sekarang)
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      sha:
+        description: SHA yang dirilis (kosong = commit terbaru di main). Harus sudah lulus CI.
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: rilis-pdo
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  rilis:
+    name: Rilis ke produksi
+    # Otomatis hanya bila CI lulus pada push ke main, dan rem darurat tidak ditarik.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.CD_NONAKTIF != 'true' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    env:
+      SSH_HOST: ${{ vars.SSH_HOST || '54.206.23.51' }}
+      SSH_USER: ${{ vars.SSH_USER || 'ubuntu' }}
+      PROJECT_DIR: ${{ vars.PROJECT_DIR || '/var/www/pdo.barumun-plantation.com' }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://pdo.barumun-plantation.com' }}
+      VITE_API_URL: ${{ vars.VITE_API_URL || 'https://pdo.barumun-plantation.com' }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup SSH
+      - name: Tentukan SHA rilis
+        id: sha
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H 54.206.23.51 >> ~/.ssh/known_hosts
+          SHA="${{ inputs.sha || github.event.workflow_run.head_sha }}"
+          [ -n "$SHA" ] || SHA="$(gh api repos/${{ github.repository }}/commits/main --jq .sha)"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Merilis $SHA"
 
-      - name: Deploy to server
+      - name: Pastikan konfigurasi terisi
+        env:
+          KUNCI: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
-          ssh -i ~/.ssh/deploy_key ubuntu@54.206.23.51 'bash -s' < ./scripts/deploy.sh
+          [ -n "$KUNCI" ] || { echo "::error::Secret DEPLOY_SSH_KEY belum diisi (Settings → Environments → production). Lihat CI_CD_SETUP.md."; exit 1; }
+          for v in SSH_HOST SSH_USER PROJECT_DIR; do
+            [ -n "${!v}" ] || { echo "::error::Variabel '$v' kosong."; exit 1; }
+          done
 
-      - name: Run health checks
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.sha.outputs.sha }}
+
+      # Build DI SINI, bukan di server: server bersama hanya punya sisa RAM
+      # ±0,9 GB dan membangun gambar di sana berisiko OOM saat produksi melayani.
+      - name: Bangun gambar API
+        run: docker build -t "barumun-pdo-api:${{ steps.sha.outputs.sha }}" -f apps/api/Dockerfile.prod .
+
+      - name: Bangun gambar Web
         run: |
-          bash ./scripts/health-check.sh
-        continue-on-error: true
+          docker build -t "barumun-pdo-web:${{ steps.sha.outputs.sha }}" \
+            --build-arg "VITE_API_URL=$VITE_API_URL" \
+            -f apps/web/Dockerfile.prod .
+
+      - name: Siapkan SSH
+        env:
+          KUNCI: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KUNCI" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$HOSTS" ]; then
+            printf '%s\n' "$HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::Secret SSH_KNOWN_HOSTS belum diisi; kunci host diambil lewat ssh-keyscan saat rilis (rawan man-in-the-middle). Isi secret itu untuk menutupnya."
+            ssh-keyscan -t ed25519,ecdsa,rsa "$SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+          printf 'Host server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking yes\n  ServerAliveInterval 20\n' \
+            "$SSH_HOST" "$SSH_USER" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Kirim gambar ke server
+        run: |
+          # Dialirkan langsung lewat SSH; tidak menulis tar di runner maupun server.
+          # `docker load` mengenali masukan ter-gzip tanpa perlu gunzip terpisah.
+          docker save \
+            "barumun-pdo-api:${{ steps.sha.outputs.sha }}" \
+            "barumun-pdo-web:${{ steps.sha.outputs.sha }}" \
+            | gzip -1 | ssh server 'docker load'
+
+      - name: Rilis di server
+        run: |
+          ssh server "PROJECT_DIR='$PROJECT_DIR' bash -s -- '${{ steps.sha.outputs.sha }}'" < scripts/deploy.sh
+
+      # Pemeriksaan dari luar: ikut menguji nginx host dan TLS, bukan hanya
+      # kontainer seperti pemeriksaan di dalam deploy.sh.
+      - name: Periksa kesehatan dari luar
+        env:
+          BASE_URL: ${{ vars.SITE_URL || 'https://pdo.barumun-plantation.com' }}
+        run: bash scripts/health-check.sh
+
+      - name: Bila gagal
+        if: failure()
+        run: |
+          echo "::error::Rilis ${{ steps.sha.outputs.sha }} gagal."
+          echo "scripts/deploy.sh sudah mengembalikan rilis sebelumnya secara otomatis bila"
+          echo "pemeriksaan kesehatan DI DALAM server gagal. Bila yang gagal adalah"
+          echo "pemeriksaan dari luar, kontainer bisa jadi sehat sementara nginx host/TLS"
+          echo "bermasalah — periksa dulu sebelum mengembalikan."
+          echo "Pengembalian manual: Actions → Kembalikan rilis → Run workflow."

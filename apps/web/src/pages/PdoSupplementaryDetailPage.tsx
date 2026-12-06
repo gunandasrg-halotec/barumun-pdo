@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { useToastStore } from '@/store/toast.store'
 import { fmt, fmtDate, fmtPeriode } from '@/lib/format'
 import { canApprove, isKerani } from '@/lib/auth'
+import { RkapBudgetPanel } from '@/components/pdo/RkapBudgetPanel'
 import { ArrowLeft, CheckCircle, XCircle, AlertCircle, Clock, Circle } from 'lucide-react'
 import type { ApiResponse, PdoSupplementaryHeader, RoleCode } from '@/types'
 
@@ -338,6 +339,13 @@ export function PdoSupplementaryDetailPage() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* PDO-PGU-08: pemeriksaan pagu RKAP saat PDO Tambahan diajukan. */}
+      {id && (
+        <div className="mt-6">
+          <RkapBudgetPanel documentType="pdo-supplementary" documentId={id} mode="approval" />
         </div>
       )}
 

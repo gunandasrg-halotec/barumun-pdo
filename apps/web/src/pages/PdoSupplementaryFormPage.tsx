@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useForm, useFieldArray, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -10,6 +10,14 @@ import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { useToastStore } from '@/store/toast.store'
 import { useItems } from '@/hooks/useMasterData'
 import { fmt } from '@/lib/format'
+import { RkapBudgetPanel } from '@/components/pdo/RkapBudgetPanel'
+import {
+  blokirPengajuan,
+  pesanBlokir,
+  butuhJustifikasi,
+  MIN_JUSTIFIKASI,
+  type BudgetCheck,
+} from '@/lib/rkapBudget'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import type { ApiResponse, PdoHeader, PdoSupplementaryHeader } from '@/types'
 
@@ -68,6 +76,32 @@ export function PdoSupplementaryFormPage() {
 
   const { fields, append, remove } = useFieldArray({ control, name: 'details' })
   const detailValues   = watch('details')
+
+  // ── PDO-PGU-06: pengecekan pagu RKAP (lihat PdoFormPage untuk penjelasannya) ──
+  const budgetRefreshKey = (detailValues ?? [])
+    .map((d) => `${d.expense_item_id}:${d.amount}`)
+    .join('|')
+
+  const [budgetChecks, setBudgetChecks] = useState<BudgetCheck[]>([])
+  const [budgetEnabled, setBudgetEnabled] = useState(false)
+  const [justifications, setJustifications] = useState<Record<string, string>>({})
+
+  const handleChecksChange = useCallback((checks: BudgetCheck[], enabled: boolean) => {
+    setBudgetChecks(checks)
+    setBudgetEnabled(enabled)
+  }, [])
+
+  const handleJustificationChange = useCallback((subcategoryId: string, value: string) => {
+    setJustifications((prev) => ({ ...prev, [subcategoryId]: value }))
+  }, [])
+
+  const budgetBlockers = budgetEnabled ? blokirPengajuan(budgetChecks) : []
+  const budgetUnjustified = budgetEnabled
+    ? butuhJustifikasi(budgetChecks).filter(
+        (c) => (justifications[c.subcategory_id] ?? '').trim().length < MIN_JUSTIFIKASI,
+      )
+    : []
+  const budgetBlocksSubmit = budgetBlockers.length > 0 || budgetUnjustified.length > 0
   const fundingOption  = watch('funding_option')
   const parentPdoId    = watch('parent_pdo_header_id')
   const selectedUnitId = pdoList?.find((p) => p.id === parentPdoId)?.plantation_unit_id
@@ -247,6 +281,7 @@ export function PdoSupplementaryFormPage() {
 
       await api.post(`/pdo-supplementary/${header.id}/submit`, {
         submission_date: new Date().toISOString().split('T')[0],
+        budget_justifications: justifications,
       })
 
       pendingHeaderIdRef.current = null
@@ -452,12 +487,32 @@ export function PdoSupplementaryFormPage() {
           )}
         </div>
 
+        {/* PDO-PGU-06: panel anggaran RKAP, hanya untuk PDO Tambahan yang sudah tersimpan. */}
+        {isEdit && id && (
+          <RkapBudgetPanel
+            documentType="pdo-supplementary"
+            documentId={id}
+            mode="form"
+            refreshKey={budgetRefreshKey}
+            justifications={justifications}
+            onJustificationChange={handleJustificationChange}
+            onChecksChange={handleChecksChange}
+          />
+        )}
+
         <div className="flex gap-2">
           <Button type="submit" loading={save.isPending}>Simpan Draft</Button>
           <Button
             type="button"
             variant="secondary"
             loading={submit.isPending}
+            disabled={budgetBlocksSubmit}
+            title={
+              pesanBlokir(budgetBlockers)
+                ?? (budgetUnjustified.length > 0
+                  ? 'Justifikasi pelampauan anggaran RKAP belum lengkap.'
+                  : undefined)
+            }
             onClick={handleSubmit((d) => submit.mutate(d))}
           >
             {fundingOption === 'kas_kebun' ? 'Ajukan ke Manajer Keuangan' : 'Simpan & Ajukan'}

@@ -1,0 +1,118 @@
+name: CI
+
+# Gerbang mutu. Setiap PR dan setiap push ke main: pasang dependensi, jalankan
+# uji API (PHPUnit di PHP 8.4 + PostgreSQL) dan uji web (lint, typecheck,
+# vitest, build produksi).
+#
+# CD (.github/workflows/deploy.yml) hanya berjalan setelah workflow ini LULUS di
+# main. Itu sengaja: rilis otomatis pernah dimatikan karena deploy tanpa
+# pengawasan menjatuhkan produksi, dan saat itu tidak ada satu pun uji yang
+# berjalan sebelum kode mendarat di server.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (PHPUnit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        # Nama basis data, pengguna, dan sandi WAJIB sama dengan yang dipaksa di
+        # apps/api/tests/bootstrap.php — berkas itu menimpa putenv/$_ENV/$_SERVER
+        # sebelum autoload, jadi nilai di sini tidak bisa diubah lewat env workflow.
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: pdo_db_test
+          POSTGRES_USER: pdo_user
+          POSTGRES_PASSWORD: secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pdo_user -d pdo_db_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, mbstring, dom, gd, zip, bcmath, intl
+          coverage: none
+
+      # tests/bootstrap.php memaksa DB_HOST=db (nama service di docker-compose).
+      # Runner GitHub bukan kontainer, jadi nama itu harus dipetakan ke service
+      # PostgreSQL yang dipublikasikan di 127.0.0.1:5432.
+      - name: Petakan host 'db' ke service PostgreSQL
+        run: echo "127.0.0.1 db" | sudo tee -a /etc/hosts
+
+      - name: Cache dependensi Composer
+        uses: actions/cache@v4
+        with:
+          path: apps/api/vendor
+          key: composer-${{ runner.os }}-php8.4-${{ hashFiles('apps/api/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php8.4-
+
+      - run: composer install --no-interaction --prefer-dist --no-progress
+
+      # APP_KEY di .env.testing sengaja kosong di repo; dibangkitkan per-run.
+      - name: Siapkan APP_KEY
+        run: php artisan key:generate --env=testing --force
+
+      - run: vendor/bin/phpunit
+
+  web:
+    name: Web (lint, typecheck, uji, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
+
+  gambar:
+    name: Gambar produksi (build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Perintah di bawah ini HARUS sama persis dengan yang dipakai
+      # .github/workflows/deploy.yml. Tujuannya: kerusakan Dockerfile ketahuan
+      # di PR, bukan saat rilis otomatis sudah berjalan ke produksi.
+      - name: Bangun gambar API
+        run: docker build -t barumun-pdo-api:ci -f apps/api/Dockerfile.prod .
+
+      - name: Bangun gambar Web
+        run: |
+          docker build -t barumun-pdo-web:ci \
+            --build-arg "VITE_API_URL=https://pdo.barumun-plantation.com" \
+            -f apps/web/Dockerfile.prod .

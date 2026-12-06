@@ -179,7 +179,6 @@ async function exportToExcel(summary: PdoSummaryData) {
     const row = ws.getRow(rowNum)
     for (let c = 1; c <= NCOLS; c++) {
       const fmt = numFmtMap[c]
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       row.getCell(c).style = (fmt ? { ...baseStyle, numFmt: fmt } : { ...baseStyle }) as any
     }
   }
@@ -229,7 +228,6 @@ async function exportToExcel(summary: PdoSummaryData) {
 
   const set = (rowN: number, col: number, val: string, style: XLStyle) => {
     ws.getRow(rowN).getCell(col).value = val
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ws.getRow(rowN).getCell(col).style = style as any
   }
   // apply base header style ke seluruh area header dulu (agar sel kosong tetap berwarna)

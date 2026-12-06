@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Budget\PdoBudgetCheckController;
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\MasterData\EstateController;
 use App\Http\Controllers\MasterData\ExpenseCategoryController;
 use App\Http\Controllers\MasterData\ExpenseItemController;
 use App\Http\Controllers\MasterData\ExpenseSubcategoryController;
@@ -44,7 +46,7 @@ Route::prefix('v1')->group(function () {
 // ─────────────────────────────────────────────────────
 // PROTECTED ROUTES (butuh auth + unit access middleware)
 // ─────────────────────────────────────────────────────
-Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access'])->group(function () {
+Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access', 'ensure.read.only'])->group(function () {
 
     // ── Auth ──────────────────────────────────────────
     Route::post('auth/logout', [AuthController::class, 'logout']);
@@ -55,11 +57,19 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access'])->group(f
     Route::get('roles', [UserController::class, 'roles']);
     Route::get('plantation-units', [PlantationUnitController::class, 'index']);
 
-    // ── Integrasi RKAP (PDO-API-02..04, hanya baca) ───
+    // ── Master Data — Kebun (PDO-KBN-01) ──────────────
+    Route::apiResource('estates', EstateController::class)->except(['show']);
+
+    // ── Integrasi RKAP (PDO-API-01..08, hanya baca) ───
     Route::prefix('integration')->group(function () {
+        // PDO-API-01: terbuka untuk semua pengguna terautentikasi — RKAP memakainya
+        // saat login untuk mengetahui peran dan cakupan unit pemilik token.
+        Route::get('whoami', [IntegrationController::class, 'whoami']);
         Route::get('estates', [IntegrationController::class, 'estates']);
         Route::get('subcategories', [IntegrationController::class, 'subcategories']);
         Route::get('roles', [IntegrationController::class, 'roles']);
+        Route::get('budget-usage', [IntegrationController::class, 'budgetUsage']);
+        Route::get('users/{user}/access', [IntegrationController::class, 'userAccess']);
     });
     Route::put('plantation-units/{plantation_unit}', [PlantationUnitController::class, 'updatePayrollEstateMapping']);
 
@@ -76,6 +86,15 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access'])->group(f
     Route::get('vehicle-trip-logs/last-weight', [VehicleTripLogController::class, 'lastWeight']); // SEBELUM resource route
     Route::apiResource('vehicle-trip-logs', VehicleTripLogController::class)->except(['show']);
     Route::get('payroll-cost-component-options', [PayrollCostComponentOptionsController::class, 'index']);
+
+    // ── Pagu RKAP (PDO-API-07, PDO-PGU-06..08/10) ─────
+    Route::post('pdo/{pdo}/budget-check/preview', [PdoBudgetCheckController::class, 'previewPdo']);
+    Route::get('pdo/{pdo}/budget-check', [PdoBudgetCheckController::class, 'currentPdo']);
+    Route::post('pdo-supplementary/{supplementary}/budget-check/preview', [PdoBudgetCheckController::class, 'previewSupplementary']);
+    Route::get('pdo-supplementary/{supplementary}/budget-check', [PdoBudgetCheckController::class, 'currentSupplementary']);
+    Route::get('reports/rkap-over-budget', [PdoBudgetCheckController::class, 'overBudgetReport']);
+    Route::get('settings/rkap-budget-check', [PdoBudgetCheckController::class, 'showSettings']);
+    Route::put('settings/rkap-budget-check', [PdoBudgetCheckController::class, 'updateSettings']);
 
     // ── PDO Bulanan ───────────────────────────────────
     Route::get('pdo/{pdo}/export', [PdoHeaderController::class, 'export']);

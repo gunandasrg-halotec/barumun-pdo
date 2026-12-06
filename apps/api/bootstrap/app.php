@@ -2,6 +2,7 @@
 
 use App\Console\Commands\AutoClosePdoCommand;
 use App\Http\Middleware\CheckPdoStatus;
+use App\Http\Middleware\EnsureReadOnlyRole;
 use App\Http\Middleware\EnsureUnitAccess;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -32,6 +33,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'ensure.unit.access' => EnsureUnitAccess::class,
             'check.pdo.status'   => CheckPdoStatus::class,
+            // PDO-ROL-01/02: satu gerbang tulis untuk peran baca-saja.
+            'ensure.read.only'   => EnsureReadOnlyRole::class,
         ]);
 
         // ── Sanctum stateful domains (untuk SPA cookie auth) ──
