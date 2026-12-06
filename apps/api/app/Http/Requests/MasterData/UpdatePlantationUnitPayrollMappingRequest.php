@@ -17,8 +17,10 @@ class UpdatePlantationUnitPayrollMappingRequest extends FormRequest
     {
         return [
             // PDO-KBN-01: kebun unit ini. Dikirim lewat layar yang sama karena
-            // keduanya sama-sama pemetaan unit ke sistem lain.
-            'estate_id'                  => ['sometimes', 'nullable', 'uuid', 'exists:estates,id'],
+            // keduanya sama-sama pemetaan unit ke sistem lain. Wajib terisi (K-38:
+            // setiap unit berada di satu lokasi fisik), jadi hanya dapat dipindah
+            // ke kebun lain, tidak dikosongkan.
+            'estate_id'                  => ['sometimes', 'required', 'uuid', 'exists:estates,id'],
             'payroll_estate_external_id' => ['nullable', 'string', 'max:255'],
             'account_code_kas_kebun'     => ['nullable', 'string', 'max:50'],
         ];

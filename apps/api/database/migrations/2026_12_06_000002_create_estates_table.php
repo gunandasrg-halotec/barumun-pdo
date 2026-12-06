@@ -64,13 +64,18 @@ return new class extends Migration
         });
 
         $this->seedEstates();
+
+        // PDO-KBN-01: kebun wajib. Kolom dibuat nullable lebih dulu hanya supaya
+        // seed di atas dapat mengisinya; setelah itu dikunci NOT NULL.
+        DB::statement('ALTER TABLE plantation_units ALTER COLUMN estate_id SET NOT NULL');
     }
 
     /**
-     * Kolom dibiarkan nullable walau SRS menyebutnya wajib setelah seed: unit yang
-     * belum ada saat dokumen ditulis (mis. JM-RPL, IS-10) tidak boleh membuat
-     * migrasi gagal di produksi. Unit tanpa kebun dicatat sebagai peringatan dan
-     * dilengkapi lewat layar admin Unit Kebun.
+     * Setiap unit wajib punya kebun (K-38: kebun = lokasi fisik). Unit yang tidak
+     * ada di SEED dicoba diikutkan ke kebun induknya lewat `linked_unit_id`; bila
+     * tetap tidak ketemu, dibuatkan kebun atas namanya sendiri agar migrasi tidak
+     * gagal dan unitnya tidak hilang dari laporan. Admin dapat memindahkannya
+     * lewat layar admin Unit Kebun.
      */
     private function seedEstates(): void
     {
@@ -108,18 +113,49 @@ return new class extends Migration
             $sisa = DB::table('plantation_units')
                 ->where('company_id', $companyId)
                 ->whereNull('estate_id')
-                ->get(['id', 'code']);
+                ->get(['id', 'code', 'name']);
 
             foreach ($sisa as $unit) {
-                $indukEstateId = DB::table('plantation_units')
+                $estateId = DB::table('plantation_units')
                     ->where('linked_unit_id', $unit->id)
                     ->value('estate_id');
 
-                if ($indukEstateId !== null) {
-                    DB::table('plantation_units')->where('id', $unit->id)->update(['estate_id' => $indukEstateId]);
-                }
+                $estateId ??= $this->buatKebunUntukUnit($companyId, $unit);
+
+                DB::table('plantation_units')->where('id', $unit->id)->update(['estate_id' => $estateId]);
             }
         }
+    }
+
+    /**
+     * Kebun darurat untuk unit yatim: kodenya diambil dari kode unit (dipotong ke
+     * 10 karakter, kolom `estates.code`) dan diberi akhiran bila sudah terpakai.
+     */
+    private function buatKebunUntukUnit(string $companyId, object $unit): string
+    {
+        $dasar = substr($unit->code, 0, 10);
+        $code  = $dasar;
+        $n     = 1;
+
+        while (DB::table('estates')->where('company_id', $companyId)->where('code', $code)->exists()) {
+            $akhiran = '-' . $n++;
+            $code    = substr($dasar, 0, 10 - strlen($akhiran)) . $akhiran;
+        }
+
+        $id = (string) Str::orderedUuid();
+
+        DB::table('estates')->insert([
+            'id'                 => $id,
+            'company_id'         => $companyId,
+            'code'               => $code,
+            'name'               => $unit->name ?? $unit->code,
+            'is_active'          => true,
+            'shared_unit_access' => false,
+            'created_at'         => now(),
+            'updated_at'         => now(),
+        ]);
+
+        return $id;
     }
 
     public function down(): void

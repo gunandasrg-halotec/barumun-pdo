@@ -11,7 +11,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { fmt } from '@/lib/format'
 import { isAdmin, canEditMasterData } from '@/lib/auth'
 import { buildMasterDataReturnTo, buildMasterDataSearchParams, buildMasterDataUrl, parseMasterDataViewState } from '@/lib/masterDataState'
-import type { ApiResponse, PlantationUnit, RoleCode } from '@/types'
+import type { ApiResponse, Estate, PlantationUnit, RoleCode } from '@/types'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 
 type Tab = 'hierarki' | 'items' | 'kebun' | 'kendaraan' | 'users'
@@ -33,6 +33,8 @@ export function MasterDataPage() {
   const [expandedSubs, setExpandedSubs] = useState<Set<string>>(new Set())
   const [payrollMappings, setPayrollMappings] = useState<Record<string, string>>({})
   const [kasKebunMappings, setKasKebunMappings] = useState<Record<string, string>>({})
+  // PDO-KBN-01: kebun unit — wajib, jadi hanya dapat dipindah, tidak dikosongkan (K-38).
+  const [estateMappings, setEstateMappings] = useState<Record<string, string>>({})
 
   const { data: categories } = useCategories({ is_active: undefined })
   const { data: subcategories } = useSubcategories({ is_active: undefined })
@@ -47,6 +49,14 @@ export function MasterDataPage() {
     },
     enabled: admin,
   })
+  const { data: estates } = useQuery({
+    queryKey: ['estates'],
+    queryFn: async () => {
+      const res = await api.get<ApiResponse<Estate[]>>('/estates')
+      return res.data.data
+    },
+    enabled: admin,
+  })
 
   useEffect(() => {
     if (!units) return
@@ -55,6 +65,9 @@ export function MasterDataPage() {
     ))
     setKasKebunMappings(Object.fromEntries(
       units.map((unit) => [unit.id, unit.account_code_kas_kebun ?? ''])
+    ))
+    setEstateMappings(Object.fromEntries(
+      units.map((unit) => [unit.id, unit.estate_id ?? ''])
     ))
   }, [units])
 
@@ -76,6 +89,8 @@ export function MasterDataPage() {
   const updatePayrollMapping = useMutation({
     mutationFn: async (unit: PlantationUnit) => {
       const res = await api.put<ApiResponse<PlantationUnit>>(`/plantation-units/${unit.id}`, {
+        // estate_id hanya dikirim bila terisi: kolomnya NOT NULL di basis data.
+        ...(estateMappings[unit.id] ? { estate_id: estateMappings[unit.id] } : {}),
         payroll_estate_external_id: payrollMappings[unit.id] || null,
         account_code_kas_kebun: kasKebunMappings[unit.id] || null,
       })
@@ -388,7 +403,7 @@ export function MasterDataPage() {
           <table className="w-full border-collapse">
             <thead>
               <tr>
-                {['Kode', 'Kebun', 'Payroll Estate Mapping', 'Kode Kas Kebun', 'Aksi'].map((h) => (
+                {['Kode', 'Unit', 'Kebun', 'Payroll Estate Mapping', 'Kode Kas Kebun', 'Aksi'].map((h) => (
                   <th key={h} className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#526257] bg-[#f7faf7] sticky top-0">
                     {h}
                   </th>
@@ -397,11 +412,28 @@ export function MasterDataPage() {
             </thead>
             <tbody>
               {!units?.length ? (
-                <tr><td colSpan={5} className="p-6"><EmptyState /></td></tr>
+                <tr><td colSpan={6} className="p-6"><EmptyState /></td></tr>
               ) : units.map((unit) => (
                 <tr key={unit.id} className="border-t border-line hover:bg-[#fbfdfb]">
                   <td className="px-4 py-3 text-sm font-bold">{unit.code}</td>
                   <td className="px-4 py-3 text-sm">{unit.name}</td>
+                  <td className="px-4 py-3">
+                    <select
+                      className="input-base max-w-xs"
+                      value={estateMappings[unit.id] ?? ''}
+                      onChange={(event) => setEstateMappings((current) => ({
+                        ...current,
+                        [unit.id]: event.target.value,
+                      }))}
+                    >
+                      <option value="" disabled>Pilih kebun</option>
+                      {estates?.map((estate) => (
+                        <option key={estate.id} value={estate.id}>
+                          {estate.code} — {estate.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
                   <td className="px-4 py-3">
                     <input
                       className="input-base max-w-xs"

@@ -67,28 +67,9 @@ class IntegrationController extends Controller
                 ])->values()->all(),
             ])->values()->all();
 
-        // Unit yang belum diberi kebun tidak boleh hilang dari jawaban: RKAP memakai
-        // daftar ini sebagai daftar unit yang ada. Unit itu dikumpulkan di satu
-        // kelompok tanpa id supaya terlihat jelas bahwa pemetaannya belum lengkap.
-        $tanpaKebun = PlantationUnit::where('company_id', $request->user()->company_id)
-            ->whereNull('estate_id')
-            ->orderBy('code')
-            ->get(['id', 'code', 'name', 'is_active']);
-
-        if ($tanpaKebun->isNotEmpty()) {
-            $kebun[] = [
-                'id'        => null,
-                'code'      => 'TANPA-KEBUN',
-                'name'      => 'Belum dipetakan ke kebun',
-                'is_active' => true,
-                'units'     => $tanpaKebun->map(fn (PlantationUnit $u): array => [
-                    'id'        => $u->id,
-                    'code'      => $u->code,
-                    'name'      => $u->name,
-                    'is_active' => $u->is_active,
-                ])->values()->all(),
-            ];
-        }
+        // Tidak ada kelompok "tanpa kebun": `plantation_units.estate_id` NOT NULL
+        // (PDO-KBN-01, K-38), sehingga setiap unit pasti muncul di salah satu kebun
+        // dan daftar ini selalu lengkap sebagai daftar unit yang ada.
 
         return response()->json(['success' => true, 'data' => ['kebun' => $kebun]]);
     }

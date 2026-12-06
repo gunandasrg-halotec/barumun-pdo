@@ -52,9 +52,9 @@ Dua catatan kontrak yang mudah terlewat:
 - `/integration/roles` mengirim **dua kunci dengan isi sama**, `peran` dan
   `roles`. SRS menamainya `roles`, klien MCP yang sudah rilis membaca `peran`;
   keduanya dikirim agar tidak ada yang harus dirilis berbarengan.
-- `/integration/estates` memuat kelompok tambahan berkode `TANPA-KEBUN` berisi
-  unit yang belum dipetakan ke kebun. Kelompok itu hilang sendiri begitu semua
-  unit punya kebun.
+- `/integration/estates` selalu memuat **semua** unit: `plantation_units.estate_id`
+  NOT NULL (PDO-KBN-01, K-38), sehingga tidak ada kelompok sisa dan RKAP dapat
+  memakai jawaban ini sebagai daftar unit yang ada.
 
 ---
 
@@ -154,8 +154,14 @@ Kota Pinang, dan harga TBS maupun harga satuan BN dan JM boleh berbeda. Keputusa
 IS-PDO-01; seed `estates` di migrasi `2026_12_06_000002` sudah mengikutinya, dan dokumen RKAP
 (PRD, SRS RKAP, SRS Penyempurnaan PDO, SRS Tool MCP PDO, mockup) sudah disesuaikan.
 
+**Sudah diputuskan — `plantation_units.estate_id` wajib (6 Desember 2026).** Kolom dibuat nullable di
+dalam migrasi hanya agar seed dapat mengisinya, lalu dikunci `NOT NULL`. Unit yang tidak ada di seed
+diikutkan ke kebun induknya lewat `linked_unit_id`; bila tetap tidak ketemu, migrasi membuatkan kebun atas
+nama unit itu sendiri — migrasi tidak pernah gagal dan tidak ada unit yang hilang dari laporan. Akibatnya
+`/integration/estates` tidak lagi punya kelompok `TANPA-KEBUN`, layar admin Unit Kebun mendapat pilihan
+Kebun (PDO-KBN-01), dan `estate_id` hanya dapat dipindah, tidak dikosongkan.
+
 | Kode | Isu |
 | :--- | :--- |
 | IS-PDO-02 | Nama/kode akhir sub-kategori baru dan penggabungan nama ganda — menunggu tinjauan `--dry-run`. |
 | IS-PDO-03 | Blokir langsung untuk sub-kategori tanpa pagu; diredam dengan `only_unit_codes`. |
-| — | `plantation_units.estate_id` masih nullable walau SRS menyebutnya wajib setelah seed, supaya unit baru tidak menggagalkan migrasi. Dapat dijadikan `NOT NULL` setelah semua unit dipetakan. |
