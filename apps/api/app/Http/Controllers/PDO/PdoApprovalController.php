@@ -23,7 +23,12 @@ class PdoApprovalController extends Controller
 
     public function submit(SubmitPdoRequest $request, PdoHeader $pdo): JsonResponse
     {
-        $updated = $this->service->submit($pdo, $request->input('submission_date'), $request->user());
+        $updated = $this->service->submit(
+            $pdo,
+            $request->input('submission_date'),
+            $request->user(),
+            $request->input('budget_justifications', []),
+        );
 
         return response()->json(['success' => true, 'data' => $updated, 'message' => 'PDO berhasil disubmit untuk review.']);
     }
@@ -55,7 +60,12 @@ class PdoApprovalController extends Controller
 
     public function submitSupplementary(SubmitPdoSupplementaryRequest $request, PdoSupplementaryHeader $supplementary): JsonResponse
     {
-        $updated = $this->suppService->submit($supplementary, $request->input('submission_date'), $request->user());
+        $updated = $this->suppService->submit(
+            $supplementary,
+            $request->input('submission_date'),
+            $request->user(),
+            $request->input('budget_justifications', []),
+        );
 
         return response()->json(['success' => true, 'data' => $updated, 'message' => 'PDO Tambahan berhasil disubmit untuk review.']);
     }

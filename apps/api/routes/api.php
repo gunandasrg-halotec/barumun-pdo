@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Budget\PdoBudgetCheckController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\MasterData\ExpenseCategoryController;
 use App\Http\Controllers\MasterData\ExpenseItemController;
@@ -81,6 +82,15 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access', 'ensure.r
     Route::get('vehicle-trip-logs/last-weight', [VehicleTripLogController::class, 'lastWeight']); // SEBELUM resource route
     Route::apiResource('vehicle-trip-logs', VehicleTripLogController::class)->except(['show']);
     Route::get('payroll-cost-component-options', [PayrollCostComponentOptionsController::class, 'index']);
+
+    // ── Pagu RKAP (PDO-API-07, PDO-PGU-06..08/10) ─────
+    Route::post('pdo/{pdo}/budget-check/preview', [PdoBudgetCheckController::class, 'previewPdo']);
+    Route::get('pdo/{pdo}/budget-check', [PdoBudgetCheckController::class, 'currentPdo']);
+    Route::post('pdo-supplementary/{supplementary}/budget-check/preview', [PdoBudgetCheckController::class, 'previewSupplementary']);
+    Route::get('pdo-supplementary/{supplementary}/budget-check', [PdoBudgetCheckController::class, 'currentSupplementary']);
+    Route::get('reports/rkap-over-budget', [PdoBudgetCheckController::class, 'overBudgetReport']);
+    Route::get('settings/rkap-budget-check', [PdoBudgetCheckController::class, 'showSettings']);
+    Route::put('settings/rkap-budget-check', [PdoBudgetCheckController::class, 'updateSettings']);
 
     // ── PDO Bulanan ───────────────────────────────────
     Route::get('pdo/{pdo}/export', [PdoHeaderController::class, 'export']);

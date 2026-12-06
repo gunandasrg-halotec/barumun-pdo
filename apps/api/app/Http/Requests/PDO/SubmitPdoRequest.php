@@ -16,6 +16,12 @@ class SubmitPdoRequest extends FormRequest
     {
         return [
             'submission_date' => ['required', 'date'],
+            // PDO-PGU-06/BR-PGU-02: alasan per sub-kategori yang melampaui anggaran
+            // s.d. bulan. Dikirim sebagai objek {subcategory_id: alasan}; panjang
+            // minimumnya diperiksa PdoBudgetCheckService, bukan di sini, supaya
+            // pesan galatnya ikut menyebut sub-kategori mana yang kurang.
+            'budget_justifications'   => ['sometimes', 'array'],
+            'budget_justifications.*' => ['string', 'max:2000'],
         ];
     }
 }

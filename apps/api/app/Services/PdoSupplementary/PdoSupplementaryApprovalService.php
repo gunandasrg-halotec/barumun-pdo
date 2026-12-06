@@ -9,6 +9,7 @@ use App\Models\PdoSupplementaryHeader;
 use App\Models\Role;
 use App\Models\TransferEntry;
 use App\Models\User;
+use App\Services\Integration\PdoBudgetCheckService;
 use App\Services\Notification\WhatsAppNotificationService;
 use App\Services\PDO\PdoService;
 use App\Services\Report\CashBookQueryService;
@@ -39,6 +40,7 @@ class PdoSupplementaryApprovalService
         private readonly WhatsAppNotificationService $wa = new WhatsAppNotificationService(),
         private readonly PdoService $pdoService = new PdoService(),
         private readonly CashBookQueryService $cashBook = new CashBookQueryService(),
+        private readonly PdoBudgetCheckService $budget = new PdoBudgetCheckService(),
     ) {}
 
     /**
@@ -49,8 +51,12 @@ class PdoSupplementaryApprovalService
      * lalu menunggu 1 approval Manajer Keuangan (status pending_keuangan_kas_kebun) sebelum
      * merge ke PDO induk. Lihat approve()/TRANSITION_MAP untuk approval-nya.
      */
-    public function submit(PdoSupplementaryHeader $supp, string $submissionDate, User $actor): PdoSupplementaryHeader
-    {
+    public function submit(
+        PdoSupplementaryHeader $supp,
+        string $submissionDate,
+        User $actor,
+        array $budgetJustifications = [],
+    ): PdoSupplementaryHeader {
         if (! $actor->hasRole(Role::KERANI)) {
             abort(response()->json(['success' => false, 'error' => ['code' => 'FORBIDDEN', 'message' => 'Hanya KERANI yang bisa submit PDO Tambahan.']], 403));
         }
@@ -66,10 +72,14 @@ class PdoSupplementaryApprovalService
         }
 
         if ($supp->usesKasKebun()) {
-            return $this->submitKasKebun($supp, $submissionDate, $actor, $totalAmount);
+            return $this->submitKasKebun($supp, $submissionDate, $actor, $totalAmount, $budgetJustifications);
         }
 
-        return DB::transaction(function () use ($supp, $submissionDate, $actor) {
+        return DB::transaction(function () use ($supp, $submissionDate, $actor, $budgetJustifications) {
+            // PDO-PGU-07: lihat PdoApprovalService::submit — pemeriksaan pagu dan
+            // perubahan status harus satu transaksi.
+            $this->budget->enforce($supp, $actor, $budgetJustifications);
+
             $action = $supp->isRejected()
                 ? PdoSupplementaryApprovalLog::ACTION_RESUBMIT
                 : PdoSupplementaryApprovalLog::ACTION_SUBMIT;
@@ -89,8 +99,13 @@ class PdoSupplementaryApprovalService
     }
 
     /** Jalur "Gunakan Kas Kebun": validasi saldo, lalu menunggu approval Manajer Keuangan. */
-    private function submitKasKebun(PdoSupplementaryHeader $supp, string $submissionDate, User $actor, int $totalAmount): PdoSupplementaryHeader
-    {
+    private function submitKasKebun(
+        PdoSupplementaryHeader $supp,
+        string $submissionDate,
+        User $actor,
+        int $totalAmount,
+        array $budgetJustifications = [],
+    ): PdoSupplementaryHeader {
         $available = $this->cashBook->currentBalance($supp->plantation_unit_id);
 
         if ($totalAmount > $available) {
@@ -100,7 +115,11 @@ class PdoSupplementaryApprovalService
             ]], 422));
         }
 
-        $fresh = DB::transaction(function () use ($supp, $submissionDate, $actor) {
+        $fresh = DB::transaction(function () use ($supp, $submissionDate, $actor, $budgetJustifications) {
+            // Jalur kas kebun tidak menambah dana dari HO, tetapi tetap membebani
+            // pagu RKAP sub-kategorinya, jadi ikut diperiksa.
+            $this->budget->enforce($supp, $actor, $budgetJustifications);
+
             $action = $supp->isRejected()
                 ? PdoSupplementaryApprovalLog::ACTION_RESUBMIT
                 : PdoSupplementaryApprovalLog::ACTION_SUBMIT;

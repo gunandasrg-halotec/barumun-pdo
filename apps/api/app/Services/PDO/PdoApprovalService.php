@@ -7,6 +7,7 @@ use App\Models\ExpenseItem;
 use App\Models\PdoHeader;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Integration\PdoBudgetCheckService;
 use App\Services\Notification\WhatsAppNotificationService;
 use Illuminate\Support\Facades\DB;
 
@@ -36,15 +37,27 @@ class PdoApprovalService
         PdoHeader::STATUS_IN_REVIEW_MANAGER,
     ];
 
-    public function __construct(private readonly WhatsAppNotificationService $wa = new WhatsAppNotificationService()) {}
+    public function __construct(
+        private readonly WhatsAppNotificationService $wa = new WhatsAppNotificationService(),
+        private readonly PdoBudgetCheckService $budget = new PdoBudgetCheckService(),
+    ) {}
 
     // ─────────────────────────────────────────────────────────────────────────
     // PUBLIC METHODS
     // ─────────────────────────────────────────────────────────────────────────
 
-    /** BR-APPROVAL-001: submit PDO (draft → submitted) */
-    public function submit(PdoHeader $pdo, string $submissionDate, User $actor): PdoHeader
-    {
+    /**
+     * BR-APPROVAL-001: submit PDO (draft → submitted).
+     *
+     * @param  array<string,string>  $budgetJustifications  PDO-PGU-07: alasan per
+     *         sub-kategori yang melampaui anggaran s.d. bulan RKAP.
+     */
+    public function submit(
+        PdoHeader $pdo,
+        string $submissionDate,
+        User $actor,
+        array $budgetJustifications = [],
+    ): PdoHeader {
         if (! $actor->hasRole(Role::KERANI)) {
             abort(response()->json(['success' => false, 'error' => ['code' => 'FORBIDDEN', 'message' => 'Hanya KERANI yang bisa submit PDO.']], 403));
         }
@@ -85,7 +98,13 @@ class PdoApprovalService
             ]], 422));
         }
 
-        return DB::transaction(function () use ($pdo, $submissionDate, $actor) {
+        return DB::transaction(function () use ($pdo, $submissionDate, $actor, $budgetJustifications) {
+            // PDO-PGU-07: pemeriksaan pagu dan perubahan status berada dalam satu
+            // transaksi, supaya tidak ada PDO yang berpindah status tanpa snapshot
+            // pemeriksaan yang menyertainya. enforce() sendiri yang menolak dengan
+            // ERR-PGU-01/02 bila dokumen tidak boleh diajukan.
+            $this->budget->enforce($pdo, $actor, $budgetJustifications);
+
             $pdo->update([
                 'status'          => PdoHeader::STATUS_SUBMITTED,
                 'submission_date' => $submissionDate,
