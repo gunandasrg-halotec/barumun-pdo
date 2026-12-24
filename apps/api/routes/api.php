@@ -68,6 +68,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'ensure.unit.access', 'ensure.r
         Route::get('estates', [IntegrationController::class, 'estates']);
         Route::get('subcategories', [IntegrationController::class, 'subcategories']);
         Route::get('roles', [IntegrationController::class, 'roles']);
+        Route::get('report-recipients', [IntegrationController::class, 'reportRecipients']);
         Route::get('budget-usage', [IntegrationController::class, 'budgetUsage']);
         Route::get('users/{user}/access', [IntegrationController::class, 'userAccess']);
     });
