@@ -83,6 +83,31 @@ class PdoSupplementaryServiceTest extends TestCase
         $this->service->create(['parent_pdo_header_id' => $parentPdo->id], $this->kerani);
     }
 
+    public function test_numbering_ignores_longer_unit_codes_with_same_prefix(): void
+    {
+        $this->unit->update(['code' => 'SS']);
+        $other = PlantationUnit::factory()->create(['company_id' => $this->companyId, 'code' => 'SS-RPL']);
+        $parent = $this->makeParentPdo(PdoHeader::STATUS_FINAL);
+        $prefix = sprintf('PDOT-%04d-%02d-SS-', $parent->period_year, $parent->period_month);
+
+        foreach (['003' => $this->unit, 'RPL-002' => $other] as $suffix => $unit) {
+            PdoSupplementaryHeader::create([
+                'parent_pdo_header_id' => $parent->id,
+                'company_id' => $this->companyId,
+                'plantation_unit_id' => $unit->id,
+                'created_by' => $this->kerani->id,
+                'pdo_number' => $prefix . $suffix,
+                'period_year' => $parent->period_year,
+                'period_month' => $parent->period_month,
+                'status' => PdoSupplementaryHeader::STATUS_FINAL_MERGED,
+                'funding_option' => PdoSupplementaryHeader::FUNDING_HO_TRANSFER,
+            ]);
+        }
+
+        $supp = $this->service->create(['parent_pdo_header_id' => $parent->id], $this->kerani);
+        $this->assertSame($prefix . '004', $supp->pdo_number);
+    }
+
     public function test_can_create_supplementary_when_parent_is_final(): void
     {
         $parentPdo = $this->makeParentPdo(PdoHeader::STATUS_FINAL);

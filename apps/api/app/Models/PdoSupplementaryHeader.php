@@ -137,11 +137,17 @@ class PdoSupplementaryHeader extends Model
     {
         $prefix = sprintf('PDOT-%04d-%02d-%s-', $year, $month, $unitCode);
 
-        $last = static::where('pdo_number', 'like', $prefix . '%')
-            ->orderByDesc('pdo_number')
-            ->value('pdo_number');
+        // Serialize allocation until the caller's create transaction commits.
+        static::query()->getConnection()->selectOne(
+            'SELECT pg_advisory_xact_lock(hashtext(?))', [$prefix]
+        );
 
-        $sequence = $last ? ((int) substr($last, -3)) + 1 : 1;
+        // Only digits may follow the exact prefix: SS must not include SS-RPL.
+        $last = static::whereRaw('pdo_number ~ ?', ['^' . preg_quote($prefix) . '[0-9]+$'])
+            ->selectRaw("MAX(substring(pdo_number from '[0-9]+$')::bigint) AS last_sequence")
+            ->value('last_sequence');
+
+        $sequence = (int) $last + 1;
 
         return $prefix . str_pad($sequence, 3, '0', STR_PAD_LEFT);
     }
