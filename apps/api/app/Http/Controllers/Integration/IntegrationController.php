@@ -29,6 +29,15 @@ use Illuminate\Http\Request;
  */
 class IntegrationController extends Controller
 {
+    /** PDO-API-09: peran yang menerima laporan berkala RKAP. */
+    private const PERAN_PENERIMA_LAPORAN = [
+        Role::DIREKTUR_KEUANGAN,
+        Role::DIREKTUR_OPERASIONAL,
+        Role::MANAJER_KEUANGAN,
+        Role::MANAJER_KEBUN,
+        Role::ASISTEN_KEBUN,
+    ];
+
     /**
      * GET /v1/integration/estates — PDO-API-02.
      *
@@ -170,6 +179,61 @@ class IntegrationController extends Controller
         }
 
         return response()->json(['success' => true, 'data' => $this->akses($target)]);
+    }
+
+    /**
+     * GET /v1/integration/report-recipients — PDO-API-09 (K-53, K-54).
+     *
+     * Penerima laporan berkala RKAP: pengguna aktif berperan Direktur Keuangan,
+     * Direktur Operasional, Manajer Keuangan, Manajer Kebun, atau Asisten Kebun.
+     * Hanya akun layanan (INTEGRASI_RKAP) yang boleh — ADMIN dan peran lain
+     * ditolak, karena endpoint ini membuka nomor WhatsApp orang lain. Tidak ada
+     * kolom selain yang ditetapkan SRS; `nomor_whatsapp` kosong dikirim null.
+     * Pengguna yang dihapus (soft delete) atau nonaktif tidak ikut.
+     */
+    public function reportRecipients(Request $request): JsonResponse
+    {
+        if (! $request->user()?->hasRole(Role::INTEGRASI_RKAP)) {
+            return $this->tidakBerhak();
+        }
+
+        $companyId = $request->user()->company_id;
+
+        $semuaUnit = null;
+        $penerima  = User::query()
+            ->where('company_id', $companyId)
+            ->where('is_active', true)
+            ->whereHas('role', fn ($q) => $q->whereIn('code', self::PERAN_PENERIMA_LAPORAN))
+            ->with(['role', 'plantationUnit.estate'])
+            ->orderBy('full_name')
+            ->orderBy('id')
+            ->get()
+            ->map(function (User $u) use ($companyId, &$semuaUnit): array {
+                $unitIds = $u->accessibleUnitIds();
+
+                if ($unitIds === null) {
+                    $semuaUnit ??= PlantationUnit::query()
+                        ->where('company_id', $companyId)->orderBy('code')->pluck('code')->all();
+                    $unit = $semuaUnit;
+                } else {
+                    $unit = PlantationUnit::query()
+                        ->where('company_id', $companyId)->whereIn('id', $unitIds)
+                        ->orderBy('code')->pluck('code')->all();
+                }
+
+                $nomor = trim((string) $u->whatsapp_number);
+
+                return [
+                    'user_id'        => $u->id,
+                    'nama'           => $u->full_name,
+                    'email'          => $u->email,
+                    'peran'          => $u->role?->code,
+                    'unit'           => array_values($unit),
+                    'nomor_whatsapp' => $nomor === '' ? null : $nomor,
+                ];
+            })->values()->all();
+
+        return response()->json(['success' => true, 'data' => ['penerima' => $penerima]]);
     }
 
     /**
